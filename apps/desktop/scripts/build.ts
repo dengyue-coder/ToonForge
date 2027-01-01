@@ -117,7 +117,11 @@ if (mode === "dev") {
     }
   }
 }
-await $`${process.execPath} run build`.cwd(resolve(projectDir, "apps/web"));
+const userEdition = process.env.TOONFORGE_USER_EDITION !== "0";
+await $`${process.execPath} run build`.cwd(resolve(projectDir, "apps/web")).env({
+  ...process.env,
+  VITE_TOONFORGE_USER_EDITION: userEdition ? "1" : "0",
+});
 await $`${process.execPath} run build`.cwd(resolve(projectDir, "packages/mcp"));
 const agentDirectory = dirname(realpathSync(Bun.resolveSync("@earendil-works/pi-coding-agent", resolve(projectDir, "apps/server"))));
 const photonDirectory = dirname(Bun.resolveSync("@silvia-odwyer/photon-node", agentDirectory));

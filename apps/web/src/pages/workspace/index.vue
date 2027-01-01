@@ -68,31 +68,37 @@
                     </el-button>
                   </template>
                   <div class="helpMenu">
-                    <el-button
-                      class="helpAction"
-                      tag="a"
-                      text
-                      :icon="IconBook"
-                      href="https://qcn7xdsqgc4z.feishu.cn/docx/RXFqdgR2Xo0dXZxGfd0cZCGgnwf"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      @click="helpVisible = false">
-                      使用教程
-                    </el-button>
-                    <el-button
-                      class="helpAction"
-                      tag="a"
-                      text
-                      :icon="IconBug"
-                      href="https://docs.qq.com/smartsheet/form/EmvmQBrmlPmr%2Fss_vsqk2v%2FvhiGzE?tab=ss_vsqk2v"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="ToonForge 需求/BUG反馈表"
-                      @click="helpVisible = false">
-                      汇报 BUG
-                    </el-button>
-                    <el-button class="helpAction" text :icon="IconBrandWechat" @click="showContact('community')">加入交流群</el-button>
-                    <el-button class="helpAction" text :icon="IconBriefcase" @click="showContact('business')">商务合作</el-button>
+                    <el-button class="helpAction" text :icon="IconBook" @click="openTutorial">新手教程</el-button>
+                    <template v-if="publicWeb">
+                      <el-button class="helpAction" text :icon="IconInfoCircle" @click="openAboutSettings">联系客服 / 关于</el-button>
+                    </template>
+                    <template v-else>
+                      <el-button
+                        class="helpAction"
+                        tag="a"
+                        text
+                        :icon="IconBook"
+                        href="https://qcn7xdsqgc4z.feishu.cn/docx/RXFqdgR2Xo0dXZxGfd0cZCGgnwf"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        @click="helpVisible = false">
+                        使用教程
+                      </el-button>
+                      <el-button
+                        class="helpAction"
+                        tag="a"
+                        text
+                        :icon="IconBug"
+                        href="https://docs.qq.com/smartsheet/form/EmvmQBrmlPmr%2Fss_vsqk2v%2FvhiGzE?tab=ss_vsqk2v"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="ToonForge 需求/BUG反馈表"
+                        @click="helpVisible = false">
+                        汇报 BUG
+                      </el-button>
+                      <el-button class="helpAction" text :icon="IconBrandWechat" @click="showContact('community')">加入交流群</el-button>
+                      <el-button class="helpAction" text :icon="IconBriefcase" @click="showContact('business')">商务合作</el-button>
+                    </template>
                   </div>
                 </el-popover>
               </span>
@@ -114,6 +120,7 @@
       </div>
     </div>
     <floatingAgent v-if="!isRestrictedWebUser" v-model="agentVisible" :inert="workspaceStore.projectLoadingVisible" @resize="agentWidth = $event" />
+    <onboardingGuide ref="onboardingGuideRef" />
     <settings ref="settingsDialog" v-model="settingsVisible" />
     <el-dialog v-model="contactVisible" :title="contactInfo.title" width="min(360px, calc(100vw - 32px))" alignCenter appendToBody>
       <div class="contactContent">
@@ -137,7 +144,7 @@ import { translate } from "@toonforge/i18n/vue";
 import { computed, defineAsyncComponent, nextTick, onMounted, onScopeDispose, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import axios from "axios";
-import { IconVector, IconFileText, IconPointer, IconHandStop, IconPlus, IconSearch, IconHelp, IconBook, IconBug, IconBrandWechat, IconBriefcase } from "@tabler/icons-vue";
+import { IconVector, IconFileText, IconPointer, IconHandStop, IconPlus, IconSearch, IconHelp, IconBook, IconBug, IconBrandWechat, IconBriefcase, IconInfoCircle } from "@tabler/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { QRCode } from "tdesign-vue-next";
 import settings from "@/components/settings/index.vue";
@@ -153,6 +160,7 @@ import canvasPanel from "./panels/canvas/canvasHost.vue";
 import type { DocumentNodeOptions } from "./panels/canvas/canvasFiles";
 import workspaceMenu from "./components/workspaceMenu.vue";
 import floatingAgent from "./components/floatingAgent.vue";
+import onboardingGuide from "./components/onboardingGuide.vue";
 
 const documentPanel = defineAsyncComponent(() => import("./panels/document/index.vue"));
 
@@ -191,6 +199,7 @@ const settingsDialog = ref<InstanceType<typeof settings>>();
 provide("openSettingsPanel", (id: string) => settingsDialog.value?.openPanel(id));
 provide("modelLoginGuide", computed(() => !multiTenantEnabled.value && !toonforgeAccountToken.value ? modelLoginGuide : undefined));
 const helpVisible = ref(false);
+const onboardingGuideRef = ref<InstanceType<typeof onboardingGuide>>();
 const contactVisible = ref(false);
 const contactType = ref<"community" | "business">("community");
 const contacts = {
@@ -211,6 +220,16 @@ function showContact(type: "community" | "business") {
   contactType.value = type;
   helpVisible.value = false;
   contactVisible.value = true;
+}
+
+function openTutorial() {
+  helpVisible.value = false;
+  onboardingGuideRef.value?.openTutorial();
+}
+
+function openAboutSettings() {
+  helpVisible.value = false;
+  settingsDialog.value?.openPanel("about");
 }
 const canvasPanelRef = ref<InstanceType<typeof canvasPanel>>();
 let loadingFallbackTimer: ReturnType<typeof setTimeout> | undefined;

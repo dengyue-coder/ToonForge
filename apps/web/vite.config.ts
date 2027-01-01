@@ -9,11 +9,14 @@ import postcssConfig from "../../postcss.config.ts";
 import { i18nPlugin } from "@toonforge/i18n/vite";
 
 const serverOrigin = `http://127.0.0.1:${process.env.TOONFLOW_SERVER_PORT || 3000}`;
+const isUserEdition = process.env.VITE_TOONFORGE_USER_EDITION === "1";
+const userEditionStubId = "\0toonforge-user-edition-stub";
 
 export default defineConfig(({ command }) => ({
   css: { postcss: postcssConfig },
   define: {
     "import.meta.env.appVersion": JSON.stringify(desktopConfig.app.version),
+    "import.meta.env.VITE_TOONFORGE_USER_EDITION": JSON.stringify(isUserEdition ? "1" : "0"),
   },
   server: {
     proxy: {
@@ -41,6 +44,29 @@ export default defineConfig(({ command }) => ({
     emptyOutDir: true,
   },
   plugins: [
+    ...(isUserEdition ? [{
+      name: "stripAdminModules",
+      enforce: "pre" as const,
+      resolveId(source: string) {
+        if (
+          source === "@toonforge/multi-tenant-admin-web"
+          || source === "@toonforge/multi-tenant-admin-web/routes"
+          || source === "./panels/multiTenant/index.vue"
+          || source === "@/pages/multiTenant/router"
+        ) {
+          return userEditionStubId;
+        }
+      },
+      load(id: string) {
+        if (id !== userEditionStubId) return null;
+        return [
+          "export const adminRoutes = [];",
+          "export const adminRoute = { path: '/multiTenant', redirect: '/home' };",
+          "export function createAdminRouter() { throw new Error('用户版不包含管理后台'); }",
+          "export default { name: 'disabledAdmin', render: () => null };",
+        ].join("\n");
+      },
+    }] : []),
     {
       name: "externalDependencySourcemaps",
       apply: "serve",

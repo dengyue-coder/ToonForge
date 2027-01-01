@@ -24,7 +24,7 @@ export async function initializeMultiTenant(): Promise<{ session: UserSession; a
     app = createApp({ render: () => h(ElConfigProvider, { locale: elementLocales[locale.value] }, () => h(userWeb, {
       request: http, logoUrl, registrationEnabled: session.registrationEnabled, onAuthenticated: () => window.location.reload(),
     }, { art: () => h(authBackdrop) })) });
-  } else if (!session.publicWeb && (session.enabled || window.location.hash.startsWith("#/multiTenant"))) {
+  } else if (import.meta.env.VITE_TOONFORGE_USER_EDITION !== "1" && !session.publicWeb && (session.enabled || window.location.hash.startsWith("#/multiTenant"))) {
     const [{ createAdminRouter }, { RouterView }] = await Promise.all([
       import("@/pages/multiTenant/router"), import("vue-router"),
     ]);
