@@ -270,7 +270,9 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
   creating.value = true;
   try {
     const { directory, empty } = await useWorkspaceFiles(path).list();
-    if (request && !empty) return ElMessage.warning("该文件夹不为空，请重新选择空文件夹；已有项目请使用“新建项目”入口或点击项目列表打开。");
+    if (request && !empty) return ElMessage.warning(publicWeb.value
+      ? "当前云端工作区不为空，请先点进一个空子文件夹（或在选择器里点「新建文件夹」新建后再选）。"
+      : "该文件夹不为空，请重新选择空文件夹；已有项目请使用“新建项目”入口或点击项目列表打开。");
     if (empty) await useWorkspaceFiles(directory).writeJson("画布1.json", { toonforgeCanvas: true, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } }, true);
     await workspaceStore.openProject(directory);
     if (request && (request.prompt.trim() || request.attachments?.length)) {

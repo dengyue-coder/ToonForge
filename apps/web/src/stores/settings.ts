@@ -187,7 +187,8 @@ export async function loadSettings() {
     throw new Error("读取设置失败");
   }
   settings.value = data.data;
-  settingsRevision = headers["x-toonflow-settings-revision"] === undefined ? undefined : Number(headers["x-toonflow-settings-revision"]);
+  const revisionHeader = headers["x-toonforge-settings-revision"] ?? headers["x-toonflow-settings-revision"];
+  settingsRevision = revisionHeader === undefined ? undefined : Number(revisionHeader);
   await refreshModelChoices();
   // 等初始化引发的监听执行完，再允许自动保存。
   await nextTick();
@@ -211,7 +212,8 @@ export function saveSettings(update?: (current: Record<string, unknown>) => Reco
     );
     signal?.throwIfAborted();
     if (data.code !== 200) throw new Error("保存设置失败");
-    if (headers["x-toonflow-settings-revision"] !== undefined) settingsRevision = Number(headers["x-toonflow-settings-revision"]);
+    const savedRevisionHeader = headers["x-toonforge-settings-revision"] ?? headers["x-toonflow-settings-revision"];
+    if (savedRevisionHeader !== undefined) settingsRevision = Number(savedRevisionHeader);
     if (typeof data.data?.multiTenantEnabled === "boolean" && requestedMultiTenantVersion === multiTenantVersion) {
       applyMultiTenantEnabled(data.data.multiTenantEnabled);
     }
