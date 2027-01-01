@@ -30,7 +30,7 @@
             </div>
           </template>
         </el-card>
-        <p v-if="!workspaceDirectory" class="workspaceHint" role="status">{{ publicWeb ? '请先创建或选择一个云端工作区，画布和素材会保存在你的专属云端空间。' : '请先选择一个空文件夹作为工作目录，画布和素材会保存在这里。' }}</p>
+        <p v-if="!workspaceDirectory" class="workspaceHint" role="status">{{ publicWeb ? (retentionDays > 0 ? `请先创建或选择一个云端工作区；云端图片、视频、音频仅保留 ${retentionDays} 天，请及时下载保存（剧本与画布不受影响）。` : '请先创建或选择一个云端工作区，画布和素材会保存在你的专属云端空间。') : '请先选择一个空文件夹作为工作目录，画布和素材会保存在这里。' }}</p>
       </div>
     </section>
     <section class="previewSection" aria-labelledby="homeProjectsTitle">
@@ -89,6 +89,7 @@ const pageLifetime = new AbortController();
 const recentProjects = computed(() => [...workspaceStore.projectList].sort((left, right) => right.lastOpenedAt - left.lastOpenedAt).slice(0, 3));
 const exploreProjects = shallowRef<ExploreProject[]>([]);
 const selectedProjectId = ref("");
+const retentionDays = ref(0);
 const promptWorkspacePicker = ref<InstanceType<typeof workspacePicker>>();
 const workspaceDirectory = ref(workspaceStore.project?.directory ?? "");
 const selectedModel = ref("");
@@ -116,6 +117,11 @@ const promptPlaceholder = ref(translate(placeholderPhrases[0]!));
 
 onMounted(() => {
   void loadExploreProjects();
+  if (publicWeb.value) {
+    void http<{ mediaRetentionEnabled?: boolean; mediaRetentionDays?: number }>({ method: "GET", url: "/api/multiTenant/user/siteConfig", signal: pageLifetime.signal })
+      .then(cfg => { if (!pageLifetime.signal.aborted && cfg?.mediaRetentionEnabled) retentionDays.value = cfg.mediaRetentionDays || 7; })
+      .catch(() => {});
+  }
   window.addEventListener("dragend", clearAttachmentDrag, true);
   window.addEventListener("drop", clearAttachmentDrag, true);
   window.addEventListener("blur", clearAttachmentDrag);

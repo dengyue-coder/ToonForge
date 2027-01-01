@@ -77,6 +77,22 @@
           </el-form-item>
         </div>
 
+        <div class="notifyDivider">
+          <div class="notifyHeader">
+            <div>
+              <h3>云端媒体保留策略（自动清理省硬盘）</h3>
+              <p class="subHint">每天自动清理普通用户云端工作区中超过保留天数的图片、视频、音频文件；账号、余额、订单记录以及剧本/画布文件始终保留。</p>
+            </div>
+            <el-switch v-model="siteForm.mediaRetentionEnabled" activeText="开启自动清理" />
+          </div>
+          <div class="retentionRow">
+            <el-form-item class="retentionDaysField" label="媒体文件保留天数" for="siteRetentionDays">
+              <el-input id="siteRetentionDays" v-model.number="siteForm.mediaRetentionDays" type="number" :min="1" :max="365" :disabled="!siteForm.mediaRetentionEnabled" />
+            </el-form-item>
+            <el-button :loading="cleaningMedia" :disabled="siteSaving || cleaningMedia" @click="runCleanMedia">立即清理一次</el-button>
+          </div>
+        </div>
+
         <el-form-item label="收款提醒 Webhook（可选：飞书 / 钉钉 / 企业微信 / Bark）" for="siteWebhookUrl">
           <el-input id="siteWebhookUrl" v-model="siteForm.notifyWebhookUrl" dir="ltr" placeholder="可选，与邮箱提醒同时生效" :maxlength="1024" />
         </el-form-item>
@@ -129,6 +145,8 @@ type AdminSiteConfig = {
   smtpUser: string;
   notifyEmail: string;
   hasSmtpPass: boolean;
+  mediaRetentionEnabled: boolean;
+  mediaRetentionDays: number;
 };
 const props = defineProps<{ enabled: boolean; saving: boolean; registrationEnabled: boolean; registrationSaving: boolean; creationUrl: string; request?: AdminRequest; onSessionExpired?: () => void }>();
 const emit = defineEmits<{ changeEnabled: [enabled: boolean]; changeRegistration: [enabled: boolean]; openCreation: [] }>();
@@ -144,12 +162,15 @@ const siteForm = ref({
   smtpUser: "",
   smtpPass: "",
   notifyEmail: "",
+  mediaRetentionEnabled: true,
+  mediaRetentionDays: 7,
 });
 const hasSmtpPass = ref(false);
 const siteLoading = ref(false);
 const siteSaving = ref(false);
 const testingEmail = ref(false);
 const testingNotify = ref(false);
+const cleaningMedia = ref(false);
 const siteError = ref("");
 const controller = new AbortController();
 const accessPort = computed(() => {
@@ -176,6 +197,8 @@ function applyAdminSiteConfig(result: AdminSiteConfig) {
   siteForm.value.smtpUser = result.smtpUser;
   siteForm.value.smtpPass = "";
   siteForm.value.notifyEmail = result.notifyEmail;
+  siteForm.value.mediaRetentionEnabled = result.mediaRetentionEnabled ?? true;
+  siteForm.value.mediaRetentionDays = result.mediaRetentionDays ?? 7;
   hasSmtpPass.value = result.hasSmtpPass;
 }
 
@@ -213,6 +236,8 @@ async function saveSite() {
         smtpUser: siteForm.value.smtpUser.trim(),
         ...(siteForm.value.smtpPass.trim() ? { smtpPass: siteForm.value.smtpPass.trim() } : {}),
         notifyEmail: siteForm.value.notifyEmail.trim(),
+        mediaRetentionEnabled: siteForm.value.mediaRetentionEnabled,
+        mediaRetentionDays: Math.min(365, Math.max(1, Math.round(Number(siteForm.value.mediaRetentionDays) || 7))),
       },
       signal: controller.signal,
     });
@@ -243,6 +268,26 @@ async function testEmail() {
     else if (!controller.signal.aborted) siteError.value = cause instanceof Error ? cause.message : "发送测试邮件失败";
   } finally {
     testingEmail.value = false;
+  }
+}
+
+async function runCleanMedia() {
+  if (!props.request || cleaningMedia.value) return;
+  cleaningMedia.value = true;
+  siteError.value = "";
+  try {
+    await saveSite();
+    if (siteError.value) return;
+    const result = await props.request<{ deletedFiles: number; freedBytes: number; retentionDays: number }>({
+      method: "POST", url: "/api/multiTenant/siteConfig/cleanMedia", signal: controller.signal,
+    });
+    const freedMb = (result.freedBytes / 1024 / 1024).toFixed(2);
+    ElMessage.success(`清理完成（保留 ${result.retentionDays} 天）：删除 ${result.deletedFiles} 个过期媒体文件，释放 ${freedMb} MB`);
+  } catch (cause) {
+    if ((cause as { status?: number })?.status === 401) props.onSessionExpired?.();
+    else if (!controller.signal.aborted) siteError.value = cause instanceof Error ? cause.message : "清理失败";
+  } finally {
+    cleaningMedia.value = false;
   }
 }
 
@@ -315,6 +360,7 @@ function changeRegistration(value: boolean | string | number) {
       background: var(--el-fill-color-lighter);
       .notifyHeader { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; h3 { margin: 0; font-size: 14px; font-weight: 600; } .subHint { margin: 4px 0 0; color: var(--el-text-color-regular); font-size: 12px; line-height: 1.6; } }
       .presetButtons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+      .retentionRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; .retentionDaysField { width: 180px; margin-bottom: 0; } }
     }
     .siteActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
   }

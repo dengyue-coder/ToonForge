@@ -15,6 +15,8 @@ export const siteConfigSaveSchema = z.strictObject({
   smtpUser: z.string().trim().max(255).default(""),
   smtpPass: z.string().trim().max(512).optional(),
   notifyEmail: z.string().trim().max(255).default(""),
+  mediaRetentionEnabled: z.boolean().default(true),
+  mediaRetentionDays: z.number().int().min(1).max(365).default(7),
 });
 
 export type StoredSiteConfig = {
@@ -29,10 +31,12 @@ export type StoredSiteConfig = {
   smtpUser: string;
   smtpPass: string;
   notifyEmail: string;
+  mediaRetentionEnabled: boolean;
+  mediaRetentionDays: number;
 };
 
 export type AdminSiteConfig = Omit<StoredSiteConfig, "smtpPass"> & { hasSmtpPass: boolean };
-export type PublicSiteConfig = Pick<StoredSiteConfig, "githubUrl" | "qqContact" | "qqLabel" | "qqNotice">;
+export type PublicSiteConfig = Pick<StoredSiteConfig, "githubUrl" | "qqContact" | "qqLabel" | "qqNotice" | "mediaRetentionEnabled" | "mediaRetentionDays">;
 
 const defaultSiteConfig: StoredSiteConfig = {
   githubUrl: "",
@@ -46,6 +50,8 @@ const defaultSiteConfig: StoredSiteConfig = {
   smtpUser: "",
   smtpPass: "",
   notifyEmail: "",
+  mediaRetentionEnabled: true,
+  mediaRetentionDays: 7,
 };
 
 function dataDirectory() {
@@ -73,6 +79,8 @@ export function getStoredSiteConfig(): StoredSiteConfig {
       smtpUser: typeof raw.smtpUser === "string" ? raw.smtpUser.trim() : "",
       smtpPass: typeof raw.smtpPass === "string" ? raw.smtpPass.trim() : "",
       notifyEmail: typeof raw.notifyEmail === "string" ? raw.notifyEmail.trim() : "",
+      mediaRetentionEnabled: raw.mediaRetentionEnabled !== undefined ? raw.mediaRetentionEnabled === true : true,
+      mediaRetentionDays: typeof raw.mediaRetentionDays === "number" && Number.isInteger(raw.mediaRetentionDays) && raw.mediaRetentionDays >= 1 && raw.mediaRetentionDays <= 365 ? raw.mediaRetentionDays : 7,
     };
   } catch {
     return { ...defaultSiteConfig };
@@ -85,8 +93,8 @@ export function getSiteConfig(): AdminSiteConfig {
 }
 
 export function getPublicSiteConfig(): PublicSiteConfig {
-  const { githubUrl, qqContact, qqLabel, qqNotice } = getStoredSiteConfig();
-  return { githubUrl, qqContact, qqLabel, qqNotice };
+  const { githubUrl, qqContact, qqLabel, qqNotice, mediaRetentionEnabled, mediaRetentionDays } = getStoredSiteConfig();
+  return { githubUrl, qqContact, qqLabel, qqNotice, mediaRetentionEnabled, mediaRetentionDays };
 }
 
 export function saveSiteConfig(input: z.infer<typeof siteConfigSaveSchema>): AdminSiteConfig {
@@ -104,6 +112,8 @@ export function saveSiteConfig(input: z.infer<typeof siteConfigSaveSchema>): Adm
     smtpUser: parsed.smtpUser,
     smtpPass: parsed.smtpPass !== undefined && parsed.smtpPass.length > 0 ? parsed.smtpPass : current.smtpPass,
     notifyEmail: parsed.notifyEmail,
+    mediaRetentionEnabled: parsed.mediaRetentionEnabled,
+    mediaRetentionDays: parsed.mediaRetentionDays,
   };
   if (next.emailNotifyEnabled) {
     if (!next.smtpHost || !next.smtpUser || !next.smtpPass) {

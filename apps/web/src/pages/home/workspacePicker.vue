@@ -10,6 +10,7 @@
         <el-text class="directoryPath" truncated :title="listing?.absolutePath">{{ !publicWeb && isLocalMobile ? '手机工作区' : publicWeb ? '云端工作区' : '服务器工作区' }}{{ listing?.path ? ` / ${listing.path}` : '' }}</el-text>
         <el-button :icon="IconFolderPlus" :disabled="loading || editing || !listing || !!browseError" @click="manageEntry('mkdir')">新建文件夹</el-button>
       </div>
+      <el-alert v-if="publicWeb && retentionNotice" :title="retentionNotice" type="warning" :closable="false" showIcon />
       <el-alert v-if="browseError" :title="browseError" type="error" :closable="false" />
       <el-table v-loading="loading" :data="listing?.entries ?? []" height="300" emptyText="当前目录为空">
         <el-table-column label="名称" minWidth="160">
@@ -59,6 +60,7 @@ const loading = ref(false);
 const editing = ref(false);
 const listing = ref<DirectoryListing>();
 const browseError = ref("");
+const retentionNotice = ref("");
 let finishSelection: ((directory: string | null) => void) | undefined;
 onBeforeUnmount(() => finishSelection?.(null));
 defineExpose({ chooseDirectory, selecting });
@@ -80,6 +82,7 @@ async function chooseDirectory(): Promise<string | null> {
       }
     }
     dialogVisible.value = true;
+    void loadRetentionNotice();
     void loadDirectory("");
     return await new Promise<string | null>(resolve => { finishSelection = resolve; });
   } catch (error) {
@@ -87,6 +90,20 @@ async function chooseDirectory(): Promise<string | null> {
     return null;
   }
   finally { selecting.value = false; finishSelection = undefined; }
+}
+
+async function loadRetentionNotice() {
+  if (!publicWeb.value) return;
+  try {
+    const { data } = await axios.get<{ data?: { mediaRetentionEnabled?: boolean; mediaRetentionDays?: number } }>("/api/multiTenant/user/siteConfig");
+    const cfg = data?.data;
+    if (cfg?.mediaRetentionEnabled) {
+      const days = cfg.mediaRetentionDays || 7;
+      retentionNotice.value = `云端工作区中的图片、视频、音频仅保留 ${days} 天，到期将自动清理，请及时下载到本地保存（剧本与画布记录不受影响）。`;
+    } else {
+      retentionNotice.value = "";
+    }
+  } catch { /* 读取提示失败不阻塞选择目录。 */ }
 }
 
 async function loadDirectory(path: string) {

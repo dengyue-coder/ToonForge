@@ -25,6 +25,8 @@ const { startMobileLinkRuntime } = await import("./utils/mobileLink");
 const { bootstrapMultiTenantFromEnv, startMultiTenantRuntime } = await import("./utils/multiTenant");
 await bootstrapMultiTenantFromEnv();
 await startMultiTenantRuntime(app);
+const { startMediaRetentionScheduler } = await import("./utils/siteConfig/retention");
+startMediaRetentionScheduler();
 app.listen(realPort, async (error?: Error) => {
   if (error) throw error;
   await initializeMcpRuntime(app, `http://127.0.0.1:${realPort}`, resolve(appDirectory, fromSource ? "packages/mcp/src/stdio.ts" : "build/mcp/stdio.js"));
