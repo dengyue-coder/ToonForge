@@ -22,7 +22,11 @@
         <div class="panelContent">
           <transition name="el-fade-in" mode="out-in">
             <keep-alive include="personalization">
-              <userAccount v-if="publicWeb && activePanel.id === 'account'" :request="http" :userName="currentUser?.userName ?? ''" :role="currentUser?.role" @loggedOut="loggedOut" />
+              <userAccount v-if="publicWeb && activePanel.id === 'account'" :request="http" :userName="currentUser?.userName ?? ''" :role="currentUser?.role" @loggedOut="loggedOut">
+                <template #qr="{ value }">
+                  <q-r-code :value="value" :size="200" type="svg" color="#000000" bgColor="#ffffff" borderless role="img" aria-label="支付宝收款二维码" />
+                </template>
+              </userAccount>
               <component
                 v-else
                 :is="activePanel.component"
@@ -40,6 +44,7 @@
 <script setup lang="ts">
 import { translate } from "@toonforge/i18n/vue";
 import { computed, defineAsyncComponent, shallowRef, watch } from "vue";
+import { QRCode } from "tdesign-vue-next";
 import userAccount from "@toonforge/multi-tenant-user-web/account";
 import { hasDesktopUpdate } from "@/stores/desktopUpdate";
 import { multiTenantEnabled } from "@/stores/settings";
@@ -92,7 +97,7 @@ const allSettingsPanels = [
     component: defineAsyncComponent(() => import("./panels/personalization/index.vue")),
   },
   { id: "developer", label: "开发者选项", icon: IconCode, component: defineAsyncComponent(() => import("./panels/developer/index.vue")) },
-  { id: "multiTenant", label: "多租户能力", icon: IconUsersGroup, component: defineAsyncComponent(() => import("./panels/multiTenant/developmentNotice.vue")) },
+  { id: "multiTenant", label: "多租户能力", icon: IconUsersGroup, component: defineAsyncComponent(() => import("./panels/multiTenant/index.vue")) },
   { id: "about", label: "关于", icon: IconInfoCircle, component: defineAsyncComponent(() => import("./panels/about/index.vue")) },
 ];
 const publicAccountPanel = { ...allSettingsPanels[0]!, get label() { return translate("账号"); } };

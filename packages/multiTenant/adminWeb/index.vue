@@ -51,6 +51,11 @@
             <icon-users-group :size="20" aria-hidden="true" />
             <span class="sidebarText">{{ translate("用户管理") }}</span>
           </router-link>
+          <router-link class="sidebarItem" :class="{ active: route.name === 'multiTenantOrders' }" :to="{ name: 'multiTenantOrders' }" title="充值订单" aria-label="充值订单">
+            <icon-receipt :size="20" aria-hidden="true" />
+            <span class="sidebarText">充值订单</span>
+            <span v-if="pendingOrdersCount > 0" class="pendingBadge" :title="`${pendingOrdersCount} 笔待核验订单`">{{ pendingOrdersCount > 99 ? "99+" : pendingOrdersCount }}</span>
+          </router-link>
           <div class="navGroup">
             <p class="groupTitle">{{ translate("模型服务") }}</p>
             <router-link class="sidebarItem" :class="{ active: route.name === 'multiTenantProviders' }" :to="{ name: 'multiTenantProviders' }" :title="translate('供应商管理')" :aria-label="translate('供应商管理')">
@@ -98,7 +103,7 @@
           <div class="contentInner">
             <el-alert v-if="requestError" class="requestError" :title="requestError" type="error" :closable="false" showIcon />
             <router-view v-slot="{ Component: currentComponent }">
-              <component :is="currentComponent" v-bind="['multiTenantUsers', 'multiTenantSourceMapping', 'multiTenantProviders', 'multiTenantModels', 'multiTenantPrices'].includes(String(route.name)) ? { request, onSessionExpired: sessionExpired } : route.name === 'multiTenantConfiguration' ? { registrationEnabled, registrationSaving } : {}" :enabled="enabled" :saving="saving" :creationUrl="creationUrl" @changeEnabled="changeEnabled" @changeRegistration="changeRegistration" @openCreation="emit('back')" />
+              <component :is="currentComponent" v-bind="['multiTenantUsers', 'multiTenantOrders', 'multiTenantSourceMapping', 'multiTenantProviders', 'multiTenantModels', 'multiTenantPrices'].includes(String(route.name)) ? { request, onSessionExpired: sessionExpired } : route.name === 'multiTenantConfiguration' ? { request, onSessionExpired: sessionExpired, registrationEnabled, registrationSaving } : {}" :enabled="enabled" :saving="saving" :creationUrl="creationUrl" @changeEnabled="changeEnabled" @changeRegistration="changeRegistration" @openCreation="emit('back')" />
             </router-view>
           </div>
         </main>
@@ -111,7 +116,7 @@
 import { translate } from "@toonforge/i18n/vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute } from "vue-router";
-import { IconAdjustments, IconCoins, IconExternalLink, IconLayoutDashboard, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconPlugConnected, IconRoute, IconSettings, IconUsersGroup, IconUserShield } from "@tabler/icons-vue";
+import { IconAdjustments, IconCoins, IconExternalLink, IconLayoutDashboard, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconPlugConnected, IconReceipt, IconRoute, IconSettings, IconUsersGroup, IconUserShield } from "@tabler/icons-vue";
 import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, ElSkeleton, type InputInstance } from "element-plus";
 import type { AdminRequest } from "./types";
 import "element-plus/es/components/alert/style/css";
@@ -132,6 +137,7 @@ const route = useRoute();
 const sidebarCollapsed = ref(false);
 const pageTitle = computed(() => {
   if (route.name === "multiTenantUsers") return translate("用户管理");
+  if (route.name === "multiTenantOrders") return "充值订单";
   if (route.name === "multiTenantConfiguration") return translate("系统配置");
   if (route.name === "multiTenantSourceMapping") return translate("数据源映射");
   if (route.name === "multiTenantProviders") return translate("供应商管理");
@@ -153,12 +159,26 @@ const passwordError = ref("");
 const requestError = ref("");
 const userNameInput = ref<InputInstance>();
 const passwordInput = ref<InputInstance>();
+const pendingOrdersCount = ref(0);
 const controller = new AbortController();
+let pendingTimer: ReturnType<typeof setInterval> | undefined;
 
 watch([userName, password], () => { userNameError.value = ""; passwordError.value = ""; requestError.value = ""; });
 
+async function refreshPendingOrdersCount() {
+  if (!authenticated.value || document.visibilityState !== "visible") return;
+  try {
+    const result = await props.request<{ total: number }>({
+      method: "GET", url: "/api/multiTenant/billing/orders/list",
+      params: { status: "pending", page: 1, pageSize: 1 }, signal: controller.signal,
+    });
+    pendingOrdersCount.value = result.total;
+  } catch { /* 忽略轮询瞬时错误。 */ }
+}
+
 function sessionExpired() {
   authenticated.value = false;
+  pendingOrdersCount.value = 0;
   requestError.value = translate("账号登录已失效，请重新登录");
 }
 
@@ -169,6 +189,7 @@ async function loadState() {
     enabled.value = result.enabled;
     registrationEnabled.value = result.registrationEnabled;
     emit("enabledChange", result.enabled);
+    void refreshPendingOrdersCount();
   } catch (cause) {
     if (!controller.signal.aborted) {
       const unauthorized = (cause as { status?: number } | null)?.status === 401;
@@ -245,8 +266,12 @@ async function changeRegistration(value: boolean | string | number) {
   } finally { registrationSaving.value = false; }
 }
 
-onMounted(loadState);
+onMounted(() => {
+  void loadState();
+  pendingTimer = setInterval(() => void refreshPendingOrdersCount(), 15000);
+});
 onBeforeUnmount(() => {
+  clearInterval(pendingTimer);
   controller.abort();
   authenticated.value = false;
   userName.value = "";
@@ -421,6 +446,7 @@ onBeforeUnmount(() => {
       border-top: 1px solid var(--el-border-color-lighter);
 
       .accountIcon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 40px; color: var(--el-text-color-regular); }
+    .pendingBadge { margin-inline-start: auto; padding: 1px 7px; border-radius: 999px; background: var(--el-color-danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 1.5; font-variant-numeric: tabular-nums; }
       .accountInfo {
         display: flex;
         flex-direction: column;

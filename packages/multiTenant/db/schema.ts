@@ -145,6 +145,52 @@ export const mysqlBillingLedger = mysqlTable("multiTenantBillingLedger", {
   updatedAt: bigint("updatedAt", { mode: "number" }).notNull(),
 }, table => [mysqlIndex("multiTenantBillingLedgerUserCreatedAt").on(table.userId, table.createdAt)]);
 
+export const sqliteRechargeOrder = sqliteTable("multiTenantRechargeOrder", {
+  orderId: text("orderId").primaryKey(),
+  orderCode: text("orderCode").notNull().unique(),
+  userId: text("userId").notNull(),
+  userName: text("userName").notNull(),
+  currency: text("currency", { enum: ["CNY", "USD"] }).notNull(),
+  amountMicros: integer("amountMicros").notNull(),
+  actualAmountMicros: integer("actualAmountMicros").notNull().default(0),
+  payType: text("payType", { enum: ["wechat", "alipay"] }).notNull(),
+  status: text("status", { enum: ["pending", "approved", "rejected", "cancelled"] }).notNull(),
+  userNote: text("userNote").notNull().default(""),
+  adminNote: text("adminNote").notNull().default(""),
+  reviewedBy: text("reviewedBy").notNull().default(""),
+  hasProof: integer("hasProof", { mode: "boolean" }).notNull().default(false),
+  paidReportedAt: integer("paidReportedAt").notNull().default(0),
+  createdAt: integer("createdAt").notNull(),
+  updatedAt: integer("updatedAt").notNull(),
+  reviewedAt: integer("reviewedAt").notNull().default(0),
+}, table => [
+  sqliteIndex("multiTenantRechargeOrderUserCreatedAt").on(table.userId, table.createdAt),
+  sqliteIndex("multiTenantRechargeOrderStatusCreatedAt").on(table.status, table.createdAt),
+]);
+
+export const mysqlRechargeOrder = mysqlTable("multiTenantRechargeOrder", {
+  orderId: varchar("orderId", { length: 36 }).primaryKey(),
+  orderCode: varchar("orderCode", { length: 24 }).notNull().unique(),
+  userId: varchar("userId", { length: 36 }).notNull(),
+  userName: varchar("userName", { length: 64 }).notNull(),
+  currency: mysqlEnum("currency", ["CNY", "USD"]).notNull(),
+  amountMicros: bigint("amountMicros", { mode: "number" }).notNull(),
+  actualAmountMicros: bigint("actualAmountMicros", { mode: "number" }).notNull().default(0),
+  payType: mysqlEnum("payType", ["wechat", "alipay"]).notNull(),
+  status: mysqlEnum("status", ["pending", "approved", "rejected", "cancelled"]).notNull(),
+  userNote: varchar("userNote", { length: 256 }).notNull().default(""),
+  adminNote: varchar("adminNote", { length: 256 }).notNull().default(""),
+  reviewedBy: varchar("reviewedBy", { length: 64 }).notNull().default(""),
+  hasProof: boolean("hasProof").notNull().default(false),
+  paidReportedAt: bigint("paidReportedAt", { mode: "number" }).notNull().default(0),
+  createdAt: bigint("createdAt", { mode: "number" }).notNull(),
+  updatedAt: bigint("updatedAt", { mode: "number" }).notNull(),
+  reviewedAt: bigint("reviewedAt", { mode: "number" }).notNull().default(0),
+}, table => [
+  mysqlIndex("multiTenantRechargeOrderUserCreatedAt").on(table.userId, table.createdAt),
+  mysqlIndex("multiTenantRechargeOrderStatusCreatedAt").on(table.status, table.createdAt),
+]);
+
 export type AdminRecord = typeof sqliteAdmin.$inferSelect;
 export type AdminUpdate = Partial<Omit<AdminRecord, "id" | "userName" | "passwordHash">>;
 export type UserRecord = typeof sqliteUser.$inferSelect;
@@ -156,6 +202,14 @@ export type SourceMappingRecord = { mappings: unknown; revision: number };
 export type ModelRoutingRecord = { configuration: unknown; revision: number };
 export type WalletRecord = typeof sqliteWallet.$inferSelect;
 export type BillingRecord = typeof sqliteBillingLedger.$inferSelect;
+export type RechargeOrderRecord = typeof sqliteRechargeOrder.$inferSelect;
+export type ListRechargeOrderOptions = {
+  userId?: string;
+  status: "all" | "pending" | "approved" | "rejected" | "cancelled";
+  search: string;
+  page: number;
+  pageSize: number;
+};
 export type AdminDatabase = {
   initialize(): Promise<void>;
   initializeSettings(): Promise<void>;
@@ -175,6 +229,12 @@ export type AdminDatabase = {
   reserveWallet(record: Pick<BillingRecord, "requestId" | "userId" | "currency" | "reservedMicros" | "requestHash" | "details" | "createdAt">): Promise<"created" | "duplicate" | "insufficient">;
   settleWallet(requestId: string, userId: string, amountMicros: number, usage: Record<string, unknown>, at: number): Promise<boolean>;
   releaseWallet(requestId: string, userId: string, at: number, usage?: Record<string, unknown>): Promise<boolean>;
+  createRechargeOrder(order: Pick<RechargeOrderRecord, "orderId" | "orderCode" | "userId" | "userName" | "currency" | "amountMicros" | "payType" | "userNote" | "createdAt">): Promise<void>;
+  getRechargeOrder(orderId: string): Promise<RechargeOrderRecord | undefined>;
+  getRechargeOrderByCode(orderCode: string): Promise<RechargeOrderRecord | undefined>;
+  listRechargeOrders(options: ListRechargeOrderOptions): Promise<{ items: RechargeOrderRecord[]; total: number }>;
+  markRechargeOrderPaid(orderId: string, userId: string, update: { hasProof?: boolean; userNote?: string; at: number }): Promise<boolean>;
+  transitionRechargeOrder(orderId: string, nextStatus: "approved" | "rejected" | "cancelled", update: { actualAmountMicros?: number; adminNote?: string; reviewedBy?: string; at: number }, userId?: string): Promise<boolean>;
   getAdmin(): Promise<AdminRecord | undefined>;
   createAdmin(userName: string, passwordHash: string): Promise<void>;
   updateAdmin(values: AdminUpdate): Promise<void>;

@@ -15,9 +15,9 @@ type Runtime = { started: boolean; server?: Server; sockets: Set<Socket>; queue:
 const runtimes = new WeakMap<Application, Runtime>();
 const userRoutes = new Set(["register", "login", "session", "logout", "host"].map(name => `/api/multitenant/user/${name}`));
 const controlRoutes = new Set(["status", "setup", "login", "logout", "state", "enabled", "registration", "hostsession"].map(name => `/api/multitenant/${name}`));
-const userReadRoutes = new Set(["/api/ai/models", "/api/ai/media/models", "/api/multitenant/user/balance", "/api/nodes/get", "/api/nodes/files", "/api/ext/list", "/api/ext/read", "/api/tools/get"]);
-const modelWriteRoutes = new Set(["/api/ai/generate", "/api/ai/media/price", "/api/ai/media/generate", "/api/ai/media/tasks/status", "/api/ai/media/tasks/cancel"]);
-const communityReads = new Set(["getAdvertisements", "getExploreProjects", "getExploreProject", "getExploreProcess", "getExploreDownload", "getSponsorList"]
+const userReadRoutes = new Set(["/api/ai/models", "/api/ai/media/models", "/api/multitenant/user/balance", "/api/multitenant/user/siteconfig", "/api/multitenant/user/recharge/config", "/api/multitenant/user/recharge/list", "/api/multitenant/user/recharge/status", "/api/nodes/get", "/api/nodes/files", "/api/ext/list", "/api/ext/read", "/api/tools/get"]);
+const modelWriteRoutes = new Set(["/api/ai/generate", "/api/ai/media/price", "/api/ai/media/generate", "/api/ai/media/tasks/status", "/api/ai/media/tasks/cancel", "/api/multitenant/user/recharge/create", "/api/multitenant/user/recharge/cancel", "/api/multitenant/user/recharge/submitproof"]);
+const communityReads = new Set(["getAdvertisements", "getExploreProjects", "getExploreProject", "getExploreProcess", "getExploreDownload", "getSponsorList", "coverProxy"]
   .map(name => `/api/channel/community/${name.toLowerCase()}`));
 const platformPrefixes = ["/api/providers", "/api/plugins", "/api/mcp/servers", "/api/channel/account", "/api/channel/model", "/api/channel/provider", "/api/channel/subaccounts", "/api/channel/user", "/api/channel/wallet", "/api/channel/plugin"];
 const platformControlRoutes = new Set(["nodes", "tools", "ext", "agents"].flatMap(kind =>
@@ -151,8 +151,10 @@ export async function multiTenantAccess(req: Request, res: Response, next: NextF
   if (path === null) return next();
   const publicWeb = res.locals.multiTenantWeb === true;
   const managementRoute = controlRoutes.has(path)
-    || ["/api/multitenant/users", "/api/multitenant/sourcemapping", "/api/multitenant/models", "/api/multitenant/providers", "/api/multitenant/billing"].some(prefix => path === prefix || path.startsWith(`${prefix}/`));
+    || ["/api/multitenant/users", "/api/multitenant/sourcemapping", "/api/multitenant/models", "/api/multitenant/providers", "/api/multitenant/billing", "/api/multitenant/siteconfig", "/api/multitenant/alipay"].some(prefix => path === prefix || path.startsWith(`${prefix}/`));
   const desktopRoute = path === "/api/desktop" || path.startsWith("/api/desktop/");
+  // 支付宝官方异步回调由 RSA2 公钥验签鉴权，不携带用户会话或页面来源头。
+  if (path === "/api/multitenant/payment/alipay/notify" && req.method === "POST") return next();
   if (userRoutes.has(path) && (publicWeb || path === "/api/multitenant/user/session")) return next();
   if (!publicWeb && (managementRoute || path === "/api/desktop/ready")) return next();
   if (!publicWeb && !desktopRoute) throw Object.assign(new Error("请通过端口 10888 访问创作功能"), { status: 403 });

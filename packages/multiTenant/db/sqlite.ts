@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { and, asc, count, desc, eq, getTableColumns, sql } from "drizzle-orm";
-import { sqliteAdmin, sqliteBillingLedger, sqliteModelRouting, sqliteSettings, sqliteSourceMapping, sqliteUser, sqliteWallet, sqliteWebSession } from "./schema";
+import { sqliteAdmin, sqliteBillingLedger, sqliteModelRouting, sqliteRechargeOrder, sqliteSettings, sqliteSourceMapping, sqliteUser, sqliteWallet, sqliteWebSession } from "./schema";
 import type { AdminDatabase } from "./schema";
 import { maxWalletMicros, validateWalletAmount, walletBalanceOverflow, walletSettlementExceeded, walletStateConflict } from "./billing";
 
@@ -115,6 +115,107 @@ export function connectSqlite(file: string): AdminDatabase {
       )`);
       db.run(sql`CREATE INDEX IF NOT EXISTS "multiTenantBillingLedgerUserCreatedAt"
         ON "multiTenantBillingLedger" ("userId", "createdAt")`);
+      db.run(sql`CREATE TABLE IF NOT EXISTS "multiTenantRechargeOrder" (
+        "orderId" TEXT PRIMARY KEY NOT NULL,
+        "orderCode" TEXT NOT NULL UNIQUE,
+        "userId" TEXT NOT NULL,
+        "userName" TEXT NOT NULL,
+        "currency" TEXT NOT NULL CHECK ("currency" IN ('CNY', 'USD')),
+        "amountMicros" INTEGER NOT NULL CHECK ("amountMicros" BETWEEN 1 AND 9007199254740991),
+        "actualAmountMicros" INTEGER NOT NULL DEFAULT 0 CHECK ("actualAmountMicros" BETWEEN 0 AND 9007199254740991),
+        "payType" TEXT NOT NULL CHECK ("payType" IN ('wechat', 'alipay')),
+        "status" TEXT NOT NULL CHECK ("status" IN ('pending', 'approved', 'rejected', 'cancelled')),
+        "userNote" TEXT NOT NULL DEFAULT '',
+        "adminNote" TEXT NOT NULL DEFAULT '',
+        "reviewedBy" TEXT NOT NULL DEFAULT '',
+        "hasProof" INTEGER NOT NULL DEFAULT 0,
+        "paidReportedAt" INTEGER NOT NULL DEFAULT 0,
+        "createdAt" INTEGER NOT NULL,
+        "updatedAt" INTEGER NOT NULL,
+        "reviewedAt" INTEGER NOT NULL DEFAULT 0
+      )`);
+      client.transaction(() => {
+        const current = db.all<{ name: string }>(sql`PRAGMA table_info("multiTenantRechargeOrder")`);
+        for (const [name, migration] of [
+          ["actualAmountMicros", sql`ALTER TABLE "multiTenantRechargeOrder" ADD COLUMN "actualAmountMicros" INTEGER NOT NULL DEFAULT 0`],
+          ["hasProof", sql`ALTER TABLE "multiTenantRechargeOrder" ADD COLUMN "hasProof" INTEGER NOT NULL DEFAULT 0`],
+          ["paidReportedAt", sql`ALTER TABLE "multiTenantRechargeOrder" ADD COLUMN "paidReportedAt" INTEGER NOT NULL DEFAULT 0`],
+        ] as const) {
+          if (!current.some(column => column.name === name)) db.run(migration);
+        }
+      }).immediate();
+      db.run(sql`CREATE INDEX IF NOT EXISTS "multiTenantRechargeOrderUserCreatedAt"
+        ON "multiTenantRechargeOrder" ("userId", "createdAt")`);
+      db.run(sql`CREATE INDEX IF NOT EXISTS "multiTenantRechargeOrderStatusCreatedAt"
+        ON "multiTenantRechargeOrder" ("status", "createdAt")`);
+    },
+    async createRechargeOrder(order) {
+      validateWalletAmount(order.amountMicros);
+      db.insert(sqliteRechargeOrder).values({
+        ...order, actualAmountMicros: 0, status: "pending", adminNote: "", reviewedBy: "", hasProof: false, paidReportedAt: 0, updatedAt: order.createdAt, reviewedAt: 0,
+      }).run();
+    },
+    async getRechargeOrder(orderId) {
+      try { return db.select().from(sqliteRechargeOrder).where(eq(sqliteRechargeOrder.orderId, orderId)).get(); }
+      catch (error) {
+        const failure = error as { message?: string; cause?: { message?: string } };
+        if ((failure.cause?.message ?? failure.message) === "no such table: multiTenantRechargeOrder") return;
+        throw error;
+      }
+    },
+    async getRechargeOrderByCode(orderCode) {
+      try { return db.select().from(sqliteRechargeOrder).where(eq(sqliteRechargeOrder.orderCode, orderCode)).get(); }
+      catch (error) {
+        const failure = error as { message?: string; cause?: { message?: string } };
+        if ((failure.cause?.message ?? failure.message) === "no such table: multiTenantRechargeOrder") return;
+        throw error;
+      }
+    },
+    async listRechargeOrders(options) {
+      try {
+        const search = options.search.trim().toLowerCase();
+        const pattern = `%${search.replace(/[!%_]/g, "!$&")}%`;
+        const condition = and(
+          options.userId ? eq(sqliteRechargeOrder.userId, options.userId) : undefined,
+          options.status === "all" ? undefined : eq(sqliteRechargeOrder.status, options.status),
+          search ? sql`(LOWER(${sqliteRechargeOrder.orderCode}) LIKE ${pattern} ESCAPE '!' OR LOWER(${sqliteRechargeOrder.userName}) LIKE ${pattern} ESCAPE '!')` : undefined,
+        );
+        const total = db.select({ value: count() }).from(sqliteRechargeOrder).where(condition).get()!.value;
+        const items = db.select().from(sqliteRechargeOrder).where(condition)
+          .orderBy(desc(sqliteRechargeOrder.createdAt), desc(sqliteRechargeOrder.orderId))
+          .limit(options.pageSize).offset((options.page - 1) * options.pageSize).all();
+        return { items, total };
+      } catch (error) {
+        const failure = error as { message?: string; cause?: { message?: string } };
+        if ((failure.cause?.message ?? failure.message) === "no such table: multiTenantRechargeOrder") return { items: [], total: 0 };
+        throw error;
+      }
+    },
+    async markRechargeOrderPaid(orderId, userId, update) {
+      return db.update(sqliteRechargeOrder).set({
+        ...(update.hasProof !== undefined ? { hasProof: update.hasProof } : {}),
+        ...(update.userNote !== undefined ? { userNote: update.userNote } : {}),
+        paidReportedAt: update.at,
+        updatedAt: update.at,
+      }).where(and(
+        eq(sqliteRechargeOrder.orderId, orderId),
+        eq(sqliteRechargeOrder.userId, userId),
+        eq(sqliteRechargeOrder.status, "pending"),
+      )).returning({ orderId: sqliteRechargeOrder.orderId }).get() !== undefined;
+    },
+    async transitionRechargeOrder(orderId, nextStatus, update, userId) {
+      const condition = and(
+        eq(sqliteRechargeOrder.orderId, orderId),
+        eq(sqliteRechargeOrder.status, "pending"),
+        userId ? eq(sqliteRechargeOrder.userId, userId) : undefined,
+      );
+      return db.update(sqliteRechargeOrder).set({
+        status: nextStatus,
+        ...(update.actualAmountMicros !== undefined ? { actualAmountMicros: update.actualAmountMicros } : {}),
+        ...(update.adminNote !== undefined ? { adminNote: update.adminNote } : {}),
+        ...(update.reviewedBy !== undefined ? { reviewedBy: update.reviewedBy, reviewedAt: update.at } : {}),
+        updatedAt: update.at,
+      }).where(condition).returning({ orderId: sqliteRechargeOrder.orderId }).get() !== undefined;
     },
     async getWallets(userId) {
       try { return db.select().from(sqliteWallet).where(eq(sqliteWallet.userId, userId)).all(); }

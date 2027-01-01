@@ -18,7 +18,7 @@ export { requestIdentity } from "./runtime";
 export { currentIdentity } from "./context";
 export { modelGateway, requireDirectModelAccess } from "./gateway";
 export { userSettings } from "./settings";
-export { getModelRouting, getAvailableModels, saveModelRouting, configureModelCloud, getModelProviders, saveModelProviders, inspectModelProvider, getUserBilling, creditUserBalance, releaseUserReservation, readOwnBalance } from "./management";
+export { getModelRouting, getAvailableModels, saveModelRouting, configureModelCloud, getModelProviders, saveModelProviders, inspectModelProvider, getUserBilling, creditUserBalance, releaseUserReservation, readOwnBalance, listRechargeOrders, approveRechargeOrder, rejectRechargeOrder, createOwnRechargeOrder, listOwnRechargeOrders, cancelOwnRechargeOrder, markOwnRechargeOrderPaid, getOwnRechargeOrder, settleAlipayAutoOrder } from "./management";
 
 const control = createMultiTenant(dirname(conf.path));
 const sourceMapping = createSourceMapping(dirname(conf.path));
@@ -94,6 +94,19 @@ export function hostSession(req: Request, res: Response) {
   }
   res.cookie("toonflowHostSession", host.token, cookieOptions(req, "/"));
   return { authenticated: true };
+}
+
+export async function bootstrapMultiTenantFromEnv() {
+  const adminUser = process.env.TOONFLOW_MULTI_TENANT_ADMIN_USER?.trim();
+  const adminPass = process.env.TOONFLOW_MULTI_TENANT_ADMIN_PASS;
+  if (adminUser && adminPass && !(await accessControl(() => control.isConfigured()))) {
+    await accessControl(() => control.setup(adminUser, adminPass));
+    console.log("[多租户初始化]: 已通过环境变量创建超级管理员账号");
+  }
+  const flag = process.env.TOONFLOW_MULTI_TENANT_ENABLED?.trim().toLowerCase();
+  if (flag === "true" || flag === "1") {
+    conf.set("settings.multiTenantEnabled", true);
+  }
 }
 
 export async function status(req: Request) {

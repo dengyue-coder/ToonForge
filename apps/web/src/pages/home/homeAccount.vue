@@ -16,13 +16,14 @@
           <el-dropdown-item v-if="!publicWeb" class="accountMenuItem" :class="{ connected: deviceHubEnabled || mobileConnection.online === true }" command="deviceLink" :icon="deviceHubEnabled || mobileConnection.mode === 'remote' ? IconDeviceDesktop : IconQrcode">
             <span>{{ mobileConnectionLabel }}</span>
           </el-dropdown-item>
-          <el-dropdown-item class="accountMenuItem" :icon="IconBrandGithub" command="github">Github</el-dropdown-item>
+          <el-dropdown-item v-if="!publicWeb || siteGithubUrl" class="accountMenuItem" :icon="IconBrandGithub" command="github">Github</el-dropdown-item>
           <el-dropdown-item v-if="loggedIn" class="accountMenuItem" :icon="IconLogout" command="logout" :disabled="loggingOut">退出登录</el-dropdown-item>
           <el-dropdown-item v-else class="accountMenuItem" :icon="IconLogin" command="account">登录</el-dropdown-item>
         </el-dropdown-menu>
       </template>
     </el-dropdown>
-    <el-badge class="updateBadge" isDot :hidden="!hasDesktopUpdate">
+    <el-button v-if="publicWeb && currentUser?.role === 'user'" class="updateButton" type="primary" plain size="small" :icon="IconCoins" title="充值余额" aria-label="充值余额" @click="emit('openAccount')"><span class="updateLabel">充值</span></el-button>
+    <el-badge v-else-if="!publicWeb" class="updateBadge" isDot :hidden="!hasDesktopUpdate">
       <el-button class="updateButton" type="primary" plain size="small" :icon="IconDownload" :title="hasDesktopUpdate ? '发现新版本' : '检查更新'" aria-label="检查更新" @click="emit('openUpdate')"><span class="updateLabel">新版</span></el-button>
     </el-badge>
   </div>
@@ -31,7 +32,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
-import { IconBrandGithub, IconDeviceDesktop, IconDownload, IconLogin, IconLogout, IconQrcode, IconSettings } from "@tabler/icons-vue";
+import { IconBrandGithub, IconCoins, IconDeviceDesktop, IconDownload, IconLogin, IconLogout, IconQrcode, IconSettings } from "@tabler/icons-vue";
 import { locale, translate } from "@toonforge/i18n/vue";
 import type { Login, PreviewData } from "@toonforge/server/channel";
 import http from "@/lib/http";
@@ -48,8 +49,17 @@ const showBalance = computed(() => loggedIn.value && (publicWeb.value ? currentU
 const balanceText = ref("");
 const balanceError = ref("");
 const loggingOut = ref(false);
+const siteGithubUrl = ref("");
 const moneyFormat = computed(() => new Intl.NumberFormat(locale.value, { style: "currency", currency: "CNY", minimumFractionDigits: 0, maximumFractionDigits: 2 }));
 let controller: AbortController | undefined;
+
+async function loadSiteGithub() {
+  if (!publicWeb.value) return;
+  try {
+    const result = await http<{ githubUrl: string }>({ method: "GET", url: "/api/multiTenant/user/siteConfig" });
+    siteGithubUrl.value = result?.githubUrl?.trim() ?? "";
+  } catch { /* 忽略加载失败。 */ }
+}
 
 async function refreshBalance() {
   controller?.abort();
@@ -75,7 +85,10 @@ async function handleCommand(command: string) {
   if (command === "settings") emit("openSettings");
   if (command === "account") emit("openAccount");
   if (command === "deviceLink") emit("openDeviceLink");
-  if (command === "github") window.open("https://github.com/HBAI-Ltd/Toonflow-app", "_blank", "noopener,noreferrer");
+  if (command === "github") {
+    const targetUrl = publicWeb.value ? siteGithubUrl.value : "https://github.com/HBAI-Ltd/Toonflow-app";
+    if (targetUrl) window.open(targetUrl, "_blank", "noopener,noreferrer");
+  }
   if (command !== "logout" || loggingOut.value) return;
   loggingOut.value = true;
   try {
@@ -99,6 +112,7 @@ watch([publicWeb, currentUser, toonforgeAccountToken, multiTenantEnabled, locale
   balanceText.value = "";
   balanceError.value = "";
   void refreshBalance();
+  void loadSiteGithub();
 }, { immediate: true, flush: "sync" });
 window.addEventListener("focus", refreshBalance);
 document.addEventListener("visibilitychange", refreshBalance);

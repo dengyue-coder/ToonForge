@@ -2,7 +2,7 @@ import mysql from "mysql2/promise";
 import { drizzle } from "drizzle-orm/mysql2";
 import { and, asc, count, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import { mysqlSchema, varchar } from "drizzle-orm/mysql-core";
-import { mysqlAdmin, mysqlBillingLedger, mysqlModelRouting, mysqlSettings, mysqlSourceMapping, mysqlUser, mysqlWallet, mysqlWebSession } from "./schema";
+import { mysqlAdmin, mysqlBillingLedger, mysqlModelRouting, mysqlRechargeOrder, mysqlSettings, mysqlSourceMapping, mysqlUser, mysqlWallet, mysqlWebSession } from "./schema";
 import type { AdminDatabase, WalletRecord } from "./schema";
 import type { DataSource } from "./index";
 import { maxWalletMicros, validateWalletAmount, walletBalanceOverflow, walletSettlementExceeded, walletStateConflict } from "./billing";
@@ -86,7 +86,106 @@ export function connectMysql(config: Extract<DataSource, { provider: "mysql" }>[
         CHECK (reservedMicros >= 0 AND reservedMicros <= 9007199254740991),
         CHECK (amountMicros >= 0 AND amountMicros <= 9007199254740991)
       ) ENGINE=InnoDB`);
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS multiTenantRechargeOrder (
+        orderId VARCHAR(36) PRIMARY KEY,
+        orderCode VARCHAR(24) NOT NULL UNIQUE,
+        userId VARCHAR(36) NOT NULL,
+        userName VARCHAR(64) NOT NULL,
+        currency ENUM('CNY', 'USD') NOT NULL,
+        amountMicros BIGINT NOT NULL,
+        actualAmountMicros BIGINT NOT NULL DEFAULT 0,
+        payType ENUM('wechat', 'alipay') NOT NULL,
+        status ENUM('pending', 'approved', 'rejected', 'cancelled') NOT NULL,
+        userNote VARCHAR(256) NOT NULL DEFAULT '',
+        adminNote VARCHAR(256) NOT NULL DEFAULT '',
+        reviewedBy VARCHAR(64) NOT NULL DEFAULT '',
+        hasProof BOOLEAN NOT NULL DEFAULT FALSE,
+        paidReportedAt BIGINT NOT NULL DEFAULT 0,
+        createdAt BIGINT NOT NULL,
+        updatedAt BIGINT NOT NULL,
+        reviewedAt BIGINT NOT NULL DEFAULT 0,
+        INDEX multiTenantRechargeOrderUserCreatedAt (userId, createdAt),
+        INDEX multiTenantRechargeOrderStatusCreatedAt (status, createdAt),
+        CHECK (amountMicros >= 1 AND amountMicros <= 9007199254740991)
+      ) ENGINE=InnoDB`);
+      const orderCols = await columns("multiTenantRechargeOrder");
+      for (const [name, migration] of [
+        ["actualAmountMicros", sql`ALTER TABLE multiTenantRechargeOrder ADD COLUMN actualAmountMicros BIGINT NOT NULL DEFAULT 0`],
+        ["hasProof", sql`ALTER TABLE multiTenantRechargeOrder ADD COLUMN hasProof BOOLEAN NOT NULL DEFAULT FALSE`],
+        ["paidReportedAt", sql`ALTER TABLE multiTenantRechargeOrder ADD COLUMN paidReportedAt BIGINT NOT NULL DEFAULT 0`],
+      ] as const) {
+        if (!orderCols.some(col => col.columnName === name)) {
+          await db.execute(migration).catch(error => { if (errorCode(error) !== "ER_DUP_FIELDNAME") throw error; });
+        }
+      }
       await requireBillingEngine();
+    },
+    async createRechargeOrder(order) {
+      validateWalletAmount(order.amountMicros);
+      await db.insert(mysqlRechargeOrder).values({
+        ...order, actualAmountMicros: 0, status: "pending", adminNote: "", reviewedBy: "", hasProof: false, paidReportedAt: 0, updatedAt: order.createdAt, reviewedAt: 0,
+      });
+    },
+    async getRechargeOrder(orderId) {
+      try { return (await db.select().from(mysqlRechargeOrder).where(eq(mysqlRechargeOrder.orderId, orderId)).limit(1))[0]; }
+      catch (error) {
+        if (errorCode(error) === "ER_NO_SUCH_TABLE") return;
+        throw error;
+      }
+    },
+    async getRechargeOrderByCode(orderCode) {
+      try { return (await db.select().from(mysqlRechargeOrder).where(eq(mysqlRechargeOrder.orderCode, orderCode)).limit(1))[0]; }
+      catch (error) {
+        if (errorCode(error) === "ER_NO_SUCH_TABLE") return;
+        throw error;
+      }
+    },
+    async listRechargeOrders(options) {
+      try {
+        const search = options.search.trim().toLowerCase();
+        const pattern = `%${search.replace(/[!%_]/g, "!$&")}%`;
+        const condition = and(
+          options.userId ? eq(mysqlRechargeOrder.userId, options.userId) : undefined,
+          options.status === "all" ? undefined : eq(mysqlRechargeOrder.status, options.status),
+          search ? sql`(LOWER(${mysqlRechargeOrder.orderCode}) LIKE ${pattern} ESCAPE '!' OR LOWER(${mysqlRechargeOrder.userName}) LIKE ${pattern} ESCAPE '!')` : undefined,
+        );
+        const [total] = await db.select({ value: count() }).from(mysqlRechargeOrder).where(condition);
+        const items = await db.select().from(mysqlRechargeOrder).where(condition)
+          .orderBy(desc(mysqlRechargeOrder.createdAt), desc(mysqlRechargeOrder.orderId))
+          .limit(options.pageSize).offset((options.page - 1) * options.pageSize);
+        return { items, total: total!.value };
+      } catch (error) {
+        if (errorCode(error) === "ER_NO_SUCH_TABLE") return { items: [], total: 0 };
+        throw error;
+      }
+    },
+    async markRechargeOrderPaid(orderId, userId, update) {
+      const [result] = await db.update(mysqlRechargeOrder).set({
+        ...(update.hasProof !== undefined ? { hasProof: update.hasProof } : {}),
+        ...(update.userNote !== undefined ? { userNote: update.userNote } : {}),
+        paidReportedAt: update.at,
+        updatedAt: update.at,
+      }).where(and(
+        eq(mysqlRechargeOrder.orderId, orderId),
+        eq(mysqlRechargeOrder.userId, userId),
+        eq(mysqlRechargeOrder.status, "pending"),
+      ));
+      return result.affectedRows === 1;
+    },
+    async transitionRechargeOrder(orderId, nextStatus, update, userId) {
+      const condition = and(
+        eq(mysqlRechargeOrder.orderId, orderId),
+        eq(mysqlRechargeOrder.status, "pending"),
+        userId ? eq(mysqlRechargeOrder.userId, userId) : undefined,
+      );
+      const [result] = await db.update(mysqlRechargeOrder).set({
+        status: nextStatus,
+        ...(update.actualAmountMicros !== undefined ? { actualAmountMicros: update.actualAmountMicros } : {}),
+        ...(update.adminNote !== undefined ? { adminNote: update.adminNote } : {}),
+        ...(update.reviewedBy !== undefined ? { reviewedBy: update.reviewedBy, reviewedAt: update.at } : {}),
+        updatedAt: update.at,
+      }).where(condition);
+      return result.affectedRows === 1;
     },
     async getWallets(userId) {
       try {

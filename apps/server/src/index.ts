@@ -22,7 +22,8 @@ const app = await createApp({
 });
 const { initializeMcpRuntime } = await import("./utils/mcp/runtime");
 const { startMobileLinkRuntime } = await import("./utils/mobileLink");
-const { startMultiTenantRuntime } = await import("./utils/multiTenant");
+const { bootstrapMultiTenantFromEnv, startMultiTenantRuntime } = await import("./utils/multiTenant");
+await bootstrapMultiTenantFromEnv();
 await startMultiTenantRuntime(app);
 app.listen(realPort, async (error?: Error) => {
   if (error) throw error;

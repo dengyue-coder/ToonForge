@@ -1,17 +1,7 @@
 {
   "name": "toonforge",
-  "description": "ToonForge 是一款 AI 短剧漫剧工具，能够利用 AI 技术将小说自动转化为剧本，并结合 AI 生成的图片和视频，实现高效的短剧创作。",
-  "author": "HBAI-Ltd <ltlctools@outlook.com>",
+  "description": "ToonForge（漫构）是一款支持多租户 SaaS 商业部署的 AI 短剧、漫剧与视频创作平台，内置无限画布、3D 白模预演、多模型计费路由及自主收款系统。",
   "license": "MIT",
-  "homepage": "https://github.com/HBAI-Ltd/Toonflow-app#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/HBAI-Ltd/Toonflow-app.git"
-  },
-  "bugs": {
-    "url": "https://github.com/HBAI-Ltd/Toonflow-app/issues",
-    "email": "ltlctools@outlook.com"
-  },
   "type": "module",
   "packageManager": "bun@1.4.3",
   "patchedDependencies": {

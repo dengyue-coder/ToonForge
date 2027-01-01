@@ -179,17 +179,16 @@
           <p v-if="!qrImageError" class="paymentHint">请使用{{ payType === 'wechat' ? '微信' : '支付宝' }}扫描二维码支付</p>
           <el-alert v-else title="二维码图片加载失败，请打开付款页面查看" type="error" :closable="false" showIcon />
         </template>
-        <el-button v-if="!payment.localReceiver" tag="a" :href="payment.payUrl" target="_blank" rel="noopener noreferrer" type="primary" plain>
+        <el-button tag="a" :href="payment.payUrl" target="_blank" rel="noopener noreferrer" type="primary" plain>
           {{ payment.kind === 'image' ? '打开付款页面' : '前往支付宝付款' }}
         </el-button>
-        <el-alert v-if="payment.localReceiver" title="已使用本地收款码。请按显示金额付款，到账后由收款方确认。" type="info" :closable="false" showIcon />
         <p class="paymentOrder">订单号：{{ payment.orderNumber }}</p>
         <el-alert v-if="paymentNotice" :title="paymentNotice" :type="paymentConfirmed ? 'success' : 'info'" :closable="false" showIcon />
         <el-alert v-if="checkError" :title="checkError" type="error" :closable="false" showIcon />
       </div>
       <template #footer>
         <el-button @click="paymentVisible = false">关闭</el-button>
-        <el-button v-if="!payment?.localReceiver" type="primary" :loading="checking" :disabled="!payment || paymentConfirmed" @click="checkPayment()">已完成支付，刷新</el-button>
+        <el-button type="primary" :loading="checking" :disabled="!payment || paymentConfirmed" @click="checkPayment()">已完成支付，刷新</el-button>
       </template>
     </el-dialog>
   </section>

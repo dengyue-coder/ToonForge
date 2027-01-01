@@ -1,0 +1,19 @@
+# 用户创作端（公开访问，自动申请 HTTPS 证书）
+{$APP_DOMAIN} {
+  encode zstd gzip
+  reverse_proxy toonforge:10888 {
+    header_up X-Real-IP {remote_host}
+    header_up X-Forwarded-For {remote_host}
+    header_up X-Forwarded-Proto {scheme}
+  }
+}
+
+# 超管后台（建议绑定独立子域名，或用防火墙限制访问 IP）
+{$ADMIN_DOMAIN} {
+  encode zstd gzip
+  reverse_proxy toonforge:3000 {
+    header_up X-Real-IP {remote_host}
+    header_up X-Forwarded-For {remote_host}
+    header_up X-Forwarded-Proto {scheme}
+  }
+}

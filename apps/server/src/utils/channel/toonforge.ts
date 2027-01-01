@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { t, translateMessage } from "@/lib/i18n";
-import { getPaymentReceiver } from "@/utils/paymentReceiver";
 import type {
   AuthenticatedOptions, Captcha, Channel, CreateSubAccountParams, ExploreDetail, ExplorePage, ExploreParams, ExploreProcess, ExploreProject,
   ExploreSubmission, ExploreUploadSignature, ExploreUploadSignatureParams, ForgotPasswordParams, HomeAdvertisement, HomeAdvertisements, Login, LoginParams, ModelData, ModelDataParams, Plugin, PluginExistence, PluginIdentity, PluginsParams, PluginType, PluginUploadSignature, PluginUploadSignatureParams, PointsConsumption,
@@ -468,8 +467,6 @@ export class ToonForge implements Channel {
     const payUrl = new URL(payment.payUrl);
     if (payUrl.protocol !== "https:" || payUrl.username || payUrl.password) fail("充值支付链接格式不正确", 502);
     if (params.payType === "wechat" && !payUrl.pathname.toLowerCase().endsWith(".png")) fail("微信支付二维码格式不正确", 502);
-    const receiver = getPaymentReceiver(params.payType);
-    if (receiver) return { ...payment, ...receiver, kind: "image" };
     return { ...payment, kind: params.payType === "wechat" ? "image" : "url" };
   }
 

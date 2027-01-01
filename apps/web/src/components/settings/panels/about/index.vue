@@ -58,8 +58,8 @@
       </div>
     </el-card>
 
-    <el-card class="infoCard repositoryCard" shadow="never">
-      <a class="repositoryLink" :href="repositoryUrl" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库：HBAI-Ltd/Toonflow-app">
+    <el-card v-if="repositoryUrl" class="infoCard repositoryCard" shadow="never">
+      <a class="repositoryLink" :href="repositoryUrl" target="_blank" rel="noopener noreferrer" :aria-label="`GitHub 仓库：${repositoryUrl}`">
         <icon-brand-github class="repositoryIcon" :size="22" aria-hidden="true" />
         <div class="repositoryInfo">
           <span class="repositoryTitle">GitHub 仓库</span>
@@ -71,27 +71,16 @@
     <el-card class="infoCard" shadow="never">
       <div class="cardHeader">
         <div class="cardLabel">
-          <icon-brand-wechat :size="20" aria-hidden="true" />
-          <span>微信交流群</span>
+          <icon-message-circle :size="20" aria-hidden="true" />
+          <span>{{ siteConfig.qqLabel || "QQ 联系方式" }}</span>
         </div>
-        <el-popover trigger="click" placement="top" title="微信扫码加入交流群" :width="196">
-          <template #reference>
-            <el-button size="small" :icon="IconQrcode">展示二维码</el-button>
-          </template>
-          <q-r-code
-            :value="communityUrl"
-            :size="168"
-            type="svg"
-            color="#000000"
-            bgColor="#ffffff"
-            borderless
-            role="img"
-            aria-label="ToonForge 交流群二维码" />
-          <div class="tips">
-            ToonForge 是为爱发电的开源项目。欢迎文明交流、友善反馈；回复可能需要一些时间，请避免责问或命令式沟通，感谢你的理解与尊重。
-          </div>
-        </el-popover>
+        <div class="contactActions">
+          <span v-if="siteConfig.qqContact" class="contactValue">{{ siteConfig.qqContact }}</span>
+          <el-button v-if="siteConfig.qqContact" size="small" type="primary" plain @click="copyQqContact">复制 QQ</el-button>
+          <span v-else class="contactPlaceholder">管理员暂未配置</span>
+        </div>
       </div>
+      <p v-if="siteConfig.qqNotice" class="contactNotice">{{ siteConfig.qqNotice }}</p>
     </el-card>
 
     <el-card class="infoCard" shadow="never">
@@ -104,7 +93,7 @@
       </div>
     </el-card>
 
-    <section class="sponsorPanel" aria-label="赞助商">
+    <section v-if="!publicWeb" class="sponsorPanel" aria-label="赞助商">
       <h3 class="sponsorTitle">
         <icon-gift :size="20" aria-hidden="true" />
         赞助商
@@ -234,8 +223,8 @@ import {
   IconCircleCheck,
   IconArrowRight,
   IconGift,
-  IconBrandWechat,
-  IconQrcode,
+  IconMessageCircle,
+  IconShieldLock,
 } from "@tabler/icons-vue";
 import logoUrl from "@toonforge/assets/logo.svg";
 import type { Sponsor } from "@toonforge/server/channel";
@@ -256,8 +245,13 @@ import {
 
 const messageMarkdown = defineAsyncComponent(() => import("@/components/messageMarkdown.vue"));
 const privacy = defineAsyncComponent(() => import("./privacy.vue"));
-const repositoryUrl = "https://github.com/HBAI-Ltd/Toonflow-app";
-const communityUrl = "https://work.weixin.qq.com/u/vc66e4c7f8432af0d8?v=5.0.13.84802&bb=c03c3ad130";
+const siteConfig = ref<{ githubUrl: string; qqContact: string; qqLabel: string; qqNotice: string }>({
+  githubUrl: "",
+  qqContact: "",
+  qqLabel: "QQ 联系方式",
+  qqNotice: "充值咨询、问题反馈或合作交流，请添加 QQ 联系管理员。",
+});
+const repositoryUrl = computed(() => siteConfig.value.githubUrl.trim());
 const clientBuild = ref<{ version: string; channel: string }>();
 const currentVersion = computed(() => actualPlatform.isDesktop && actualPlatform.isRemoteConnection
   ? clientBuild.value?.version || "" : snapshot.value?.version || import.meta.env.appVersion);
@@ -301,11 +295,29 @@ const sponsors = ref<Sponsor[]>([]);
 
 onMounted(async () => {
   try {
+    const loaded = await http<{ githubUrl: string; qqContact: string; qqLabel: string; qqNotice: string }>({
+      method: "GET", url: "/api/multiTenant/user/siteConfig", signal: controller.signal,
+    });
+    if (!controller.signal.aborted && loaded) siteConfig.value = loaded;
+  } catch { /* 读取失败时保留默认值。 */ }
+  if (publicWeb.value) return;
+  try {
     sponsors.value = await http<Sponsor[]>({ method: "GET", url: "/api/channel/community/getSponsorList", signal: controller.signal });
   } catch (error) {
     if (!controller.signal.aborted) ElMessage.error(getUpdateError(error));
   }
 });
+
+async function copyQqContact() {
+  const value = siteConfig.value.qqContact.trim();
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    ElMessage.success("已复制 QQ 联系方式");
+  } catch {
+    ElMessage.info(`QQ 联系方式：${value}`);
+  }
+}
 
 onMounted(async () => {
   if (!actualPlatform.isDesktop) return;
@@ -461,6 +473,31 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
         font-size: 14px;
         font-weight: 600;
       }
+
+      .contactActions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .contactValue {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 14px;
+        font-weight: 600;
+        user-select: all;
+      }
+
+      .contactPlaceholder {
+        color: var(--el-text-color-secondary);
+        font-size: 13px;
+      }
+    }
+
+    .contactNotice {
+      margin: 10px 0 0;
+      color: var(--el-text-color-secondary);
+      font-size: 12px;
+      line-height: 1.6;
     }
 
     &.updateCard {

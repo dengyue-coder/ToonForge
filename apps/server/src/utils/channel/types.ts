@@ -180,7 +180,7 @@ export type WalletPaymentParams = {
   comboId: number; payType: "wechat" | "alipay"; customMoney?: number;
   expectedAmount: number; expectedBonusAmount: number; expectedBonus: WalletBonus;
 };
-export type WalletPayment = WalletBonus & { orderNumber: string; payUrl: string; kind: "image" | "url"; amount: number; localReceiver?: boolean };
+export type WalletPayment = WalletBonus & { orderNumber: string; payUrl: string; kind: "image" | "url"; amount: number };
 export type WalletPaymentStatus = { status: number };
 
 export type ModelType = "text" | "image" | "video" | "audio";

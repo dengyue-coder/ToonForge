@@ -5,7 +5,7 @@ import { getPublicModelId, modelRouteSchema, modelRoutesSchema, modelRoutingRevi
 import type { ManagedModelProvider, ModelProvider, ModelRoute, ProviderConfigurationSnapshot } from "@toonforge/multi-tenant-models/config";
 import { createBilling } from "@toonforge/multi-tenant-billing";
 import { billingUsageSchema } from "@toonforge/multi-tenant-billing/config";
-import type { BillingCredit, BillingReleaseMetadata, BillingUsage } from "@toonforge/multi-tenant-billing/config";
+import type { BillingCredit, BillingCurrency, BillingReleaseMetadata, BillingUsage, RechargeOrderListOptions, RechargePayType } from "@toonforge/multi-tenant-billing/config";
 import type { AvailableModel, ModelExecution, ModelFinalization, ModelGatewayOptions, ModelMap, ModelOutcome, ModelRequestContext, ModelRunFailure, ModelRunInput, ModelType, ModelExecutionResources, PublicModel } from "./types";
 
 export type * from "./types";
@@ -361,6 +361,30 @@ export function createModelGateway<Upstreams extends ModelMap, Catalogs extends 
     },
     readBalance(userId: string) { return billingAccess(() => billing.read(userId)); },
     credit(input: BillingCredit) { return billingAccess(() => billing.credit(input)); },
+    createRechargeOrder(input: { userId: string; userName: string; currency?: BillingCurrency; amount: string; payType: RechargePayType; userNote?: string }) {
+      return billingAccess(() => billing.createRechargeOrder(input));
+    },
+    listRechargeOrders(options: Partial<RechargeOrderListOptions>) {
+      return billingAccess(() => billing.listRechargeOrders(options));
+    },
+    getRechargeOrder(orderId: string) {
+      return billingAccess(() => billing.getRechargeOrder(orderId));
+    },
+    getRechargeOrderByCode(orderCode: string) {
+      return billingAccess(() => billing.getRechargeOrderByCode(orderCode));
+    },
+    cancelRechargeOrder(orderId: string, userId: string) {
+      return billingAccess(() => billing.cancelRechargeOrder(orderId, userId));
+    },
+    markRechargeOrderPaid(orderId: string, userId: string, input: { hasProof?: boolean; userNote?: string }) {
+      return billingAccess(() => billing.markRechargeOrderPaid(orderId, userId, input));
+    },
+    approveRechargeOrder(orderId: string, actorId: string, options: { actualAmount: string; allowMismatch?: boolean; adminNote?: string }) {
+      return billingAccess(() => billing.approveRechargeOrder(orderId, actorId, options));
+    },
+    rejectRechargeOrder(orderId: string, actorId: string, adminNote?: string) {
+      return billingAccess(() => billing.rejectRechargeOrder(orderId, actorId, adminNote));
+    },
     async releaseReservation(userId: string, requestId: string, metadata: BillingReleaseMetadata) {
       const previous = await billingAccess(() => billing.getCharge(requestId, userId));
       await billingAccess(() => billing.release(requestId, userId, metadata));

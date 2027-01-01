@@ -1,22 +1,12 @@
-﻿ToonForge 使用说明
+﻿ToonForge（漫构）使用与部署说明
 
-一、启动
-双击根目录 startToonForge.cmd，浏览器会自动打开 http://localhost:3000。
-如果服务已启动，直接访问 http://localhost:3000 即可。
+一、本地运行
+1. 双击根目录 startToonForge.cmd，服务启动后自动打开 http://localhost:3000。
+2. 在「设置 -> 多租户能力」中可开启多租户模式，进入超管后台（3000）与用户创作端（10888）。
 
-二、替换成你的收款码
-1. 微信：手机微信 -> 我 -> 服务 -> 收付款 -> 二维码收款 -> 保存图片。
-2. 支付宝：手机支付宝 -> 首页 -> 收钱 -> 保存图片。
-3. 把微信收款码图片改名为 wechat.png，支付宝收款码改名为 alipay.png。
-4. 放进这个目录：D:\桌面\income\ToonForge\data\payment\
-5. 重启 ToonForge。充值弹窗会显示你的本地收款码；不放图片时仍使用原来的在线支付。
+二、云服务器一键上线
+详见 deploy/README.md，支持 Ubuntu/Debian 一键脚本部署（deploy/deploy.sh），包含 Caddy 自动 HTTPS。
 
-三、说明
-本地收款码没有支付回调，不会自动给账号加余额，也不会自动把订单标记为已支付。
-付款到账后由收款方自行确认。详细说明见 data\payment\qrGuide.txt。
-
-四、目录
-源码：D:\桌面\income\ToonForge
-构建产物：D:\桌面\income\ToonForge\build
-项目名：ToonForge（中文名：漫构）
-
+三、收款配置（均在超管后台 ->「充值订单」直接操作）
+1. 个人收款码模式：直接上传微信 / 支付宝收款码，用户下单并上传付款截图后，管理员在核验弹窗输入实收金额确认入账。
+2. 支付宝官方当面付（全自动到账）：在顶部填入 AppID、应用私钥（RSA2）与支付宝公钥（RSA2）并开启开关，程序自动验签、校验金额并秒到账。

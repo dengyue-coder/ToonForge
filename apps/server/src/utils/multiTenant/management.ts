@@ -1,6 +1,6 @@
 import type { Request } from "express";
 import type { ModelProvider, ModelRoute } from "@toonforge/multi-tenant-models/config";
-import type { BillingCredit } from "@toonforge/multi-tenant-billing/config";
+import type { BillingCredit, BillingCurrency, RechargeOrderStatus, RechargePayType } from "@toonforge/multi-tenant-billing/config";
 import { authorize } from "./index";
 import { requestIdentity } from "./runtime";
 import { modelGateway } from "./gateway";
@@ -62,4 +62,72 @@ export async function readOwnBalance(req: Request) {
   if (!user) throw Object.assign(new Error("请先登录 ToonForge"), { status: 401 });
   if (user.role !== "user") return { wallets: [], transactions: [] };
   return modelGateway.readBalance(user.id);
+}
+
+export async function listRechargeOrders(req: Request, query: { status: "all" | RechargeOrderStatus; search: string; page: number; pageSize: number }) {
+  await authorize(req);
+  return modelGateway.listRechargeOrders(query);
+}
+
+export async function approveRechargeOrder(req: Request, orderId: string, options: { actualAmount: string; allowMismatch?: boolean; adminNote?: string }) {
+  await authorize(req);
+  return modelGateway.approveRechargeOrder(orderId, "admin", options);
+}
+
+export async function rejectRechargeOrder(req: Request, orderId: string, adminNote?: string) {
+  await authorize(req);
+  return modelGateway.rejectRechargeOrder(orderId, "admin", adminNote);
+}
+
+export async function createOwnRechargeOrder(req: Request, input: { currency?: BillingCurrency; amount: string; payType: RechargePayType; userNote?: string }) {
+  assertAppRequest(req);
+  const user = requestIdentity(req);
+  if (!user || user.role !== "user") throw Object.assign(new Error("请先登录普通用户账号"), { status: 401 });
+  return modelGateway.createRechargeOrder({ userId: user.id, userName: user.userName, ...input });
+}
+
+export async function listOwnRechargeOrders(req: Request, query: { status: "all" | RechargeOrderStatus; search: string; page: number; pageSize: number }) {
+  assertAppRequest(req);
+  const user = requestIdentity(req);
+  if (!user || user.role !== "user") throw Object.assign(new Error("请先登录普通用户账号"), { status: 401 });
+  return modelGateway.listRechargeOrders({ ...query, userId: user.id });
+}
+
+export async function cancelOwnRechargeOrder(req: Request, orderId: string) {
+  assertAppRequest(req);
+  const user = requestIdentity(req);
+  if (!user || user.role !== "user") throw Object.assign(new Error("请先登录普通用户账号"), { status: 401 });
+  return modelGateway.cancelRechargeOrder(orderId, user.id);
+}
+
+export async function markOwnRechargeOrderPaid(req: Request, orderId: string, input: { hasProof?: boolean; userNote?: string }) {
+  assertAppRequest(req);
+  const user = requestIdentity(req);
+  if (!user || user.role !== "user") throw Object.assign(new Error("请先登录普通用户账号"), { status: 401 });
+  return modelGateway.markRechargeOrderPaid(orderId, user.id, input);
+}
+
+export async function getOwnRechargeOrder(req: Request, orderId: string) {
+  assertAppRequest(req);
+  const user = requestIdentity(req);
+  if (!user || user.role !== "user") throw Object.assign(new Error("请先登录普通用户账号"), { status: 401 });
+  const order = await modelGateway.getRechargeOrder(orderId);
+  if (!order) throw Object.assign(new Error("充值订单不存在"), { status: 404 });
+  if (order.userId !== user.id) throw Object.assign(new Error("无权访问此订单"), { status: 403 });
+  return order;
+}
+
+export async function settleAlipayAutoOrder(input: { orderCode: string; tradeNo: string; paidAmount: string }) {
+  const order = await modelGateway.getRechargeOrderByCode(input.orderCode);
+  if (!order) throw Object.assign(new Error("充值订单不存在"), { status: 404 });
+  if (order.payType !== "alipay" || order.currency !== "CNY") {
+    throw Object.assign(new Error("订单支付方式或币种不匹配"), { status: 400 });
+  }
+  if (order.status === "approved") return order;
+  const note = input.tradeNo ? `支付宝自动核验到账（交易号 ${input.tradeNo}）` : "支付宝自动核验到账";
+  return modelGateway.approveRechargeOrder(order.orderId, "alipayAuto", {
+    actualAmount: input.paidAmount,
+    allowMismatch: false,
+    adminNote: note,
+  });
 }
