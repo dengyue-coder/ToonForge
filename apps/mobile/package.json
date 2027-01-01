@@ -1,0 +1,20 @@
+{
+  "name": "@toonforge/mobile",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun src/server.ts",
+    "setup": "bun scripts/prepare.ts",
+    "build": "bun scripts/build.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@toonforge/file": "workspace:*",
+    "@toonforge/server": "workspace:*",
+    "@toonforge/web": "workspace:*",
+    "express": "^5.2.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6"
+  }
+}

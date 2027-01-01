@@ -1,0 +1,22 @@
+﻿ToonForge 使用说明
+
+一、启动
+双击根目录 startToonForge.cmd，浏览器会自动打开 http://localhost:3000。
+如果服务已启动，直接访问 http://localhost:3000 即可。
+
+二、替换成你的收款码
+1. 微信：手机微信 -> 我 -> 服务 -> 收付款 -> 二维码收款 -> 保存图片。
+2. 支付宝：手机支付宝 -> 首页 -> 收钱 -> 保存图片。
+3. 把微信收款码图片改名为 wechat.png，支付宝收款码改名为 alipay.png。
+4. 放进这个目录：D:\桌面\income\ToonForge\data\payment\
+5. 重启 ToonForge。充值弹窗会显示你的本地收款码；不放图片时仍使用原来的在线支付。
+
+三、说明
+本地收款码没有支付回调，不会自动给账号加余额，也不会自动把订单标记为已支付。
+付款到账后由收款方自行确认。详细说明见 data\payment\qrGuide.txt。
+
+四、目录
+源码：D:\桌面\income\ToonForge
+构建产物：D:\桌面\income\ToonForge\build
+项目名：ToonForge（中文名：漫构）
+

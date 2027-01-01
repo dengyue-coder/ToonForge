@@ -1,0 +1,30 @@
+{
+  "name": "@toonforge/multi-tenant-admin-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.vue",
+    "./routes": "./routes.ts"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@toonforge/i18n": "workspace:*",
+    "@toonforge/multi-tenant-billing": "workspace:*",
+    "@toonforge/multi-tenant-models": "workspace:*",
+    "@toonforge/multi-tenant-source-mapping": "workspace:*",
+    "@toonforge/provider-web": "workspace:*"
+  },
+  "peerDependencies": {
+    "@tabler/icons-vue": "^3.46.0",
+    "element-plus": "^2.14.5",
+    "vue": "^3.5.42",
+    "vue-router": "^5.3.1"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vue-tsc": "^3.3.11"
+  }
+}
