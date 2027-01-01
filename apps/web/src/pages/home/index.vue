@@ -246,7 +246,7 @@ async function openProject(project: Project) {
     try { await workspaceStore.openProject(directory); }
     catch (err) {
       if (!axios.isAxiosError(err) || err.response?.status !== 404) throw err;
-      const reselect = await ElMessageBox.confirm(`项目“${project.name}”的文件夹不存在，是否重新选择文件夹？`, "工作目录不存在", {
+      const reselect = await ElMessageBox.confirm(`项目“${project.name}”的${publicWeb.value ? "云端工作区" : "文件夹"}不存在，是否重新选择？`, publicWeb.value ? "云端工作区不存在" : "工作目录不存在", {
         confirmButtonText: "重新选择", cancelButtonText: "取消", type: "warning",
       }).then(() => true, () => false);
       if (!reselect) return;

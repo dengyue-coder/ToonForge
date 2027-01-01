@@ -23,14 +23,14 @@
               </div>
               <div class="sendActions">
                 <modelPopover v-model="selectedModel" v-model:reasoningEffort="reasoningEffort" class="modelSelect" :disabled="disabled" />
-                <el-button class="sendButton" type="primary" :circle="!!workspaceDirectory" :icon="workspaceDirectory ? IconArrowUp : IconFolder" :loading="loading" :disabled="disabled" :aria-label="workspaceDirectory ? '发送' : '选择工作目录'" @click="workspaceDirectory ? submit() : promptWorkspacePicker?.chooseDirectory()">
-                  <template v-if="!workspaceDirectory" #default>选择工作目录</template>
+                <el-button class="sendButton" type="primary" :circle="!!workspaceDirectory" :icon="workspaceDirectory ? IconArrowUp : IconFolder" :loading="loading" :disabled="disabled" :aria-label="workspaceDirectory ? '发送' : publicWeb ? '选择云端工作区' : '选择工作目录'" @click="workspaceDirectory ? submit() : promptWorkspacePicker?.chooseDirectory()">
+                  <template v-if="!workspaceDirectory" #default>{{ publicWeb ? '选择云端工作区' : '选择工作目录' }}</template>
                 </el-button>
               </div>
             </div>
           </template>
         </el-card>
-        <p v-if="!workspaceDirectory" class="workspaceHint" role="status">请先选择一个空文件夹作为工作目录，画布和素材会保存在这里。</p>
+        <p v-if="!workspaceDirectory" class="workspaceHint" role="status">{{ publicWeb ? '请先创建或选择一个云端工作区，画布和素材会保存在你的专属云端空间。' : '请先选择一个空文件夹作为工作目录，画布和素材会保存在这里。' }}</p>
       </div>
     </section>
     <section class="previewSection" aria-labelledby="homeProjectsTitle">
@@ -69,6 +69,7 @@ import { createPastedTextFile, readTextAttachment } from "@/components/agent/tex
 import type { AgentAttachment } from "@/components/agent/types";
 import logoUrl from "@toonforge/assets/logo.svg";
 import { useWorkspaceStore, type Project } from "@/stores/workspace";
+import { publicWeb } from "@/stores/multiTenant";
 import http from "@/lib/http";
 import workspacePicker from "@/pages/home/workspacePicker.vue";
 import projectCard from "../projects/projectCard.vue";
