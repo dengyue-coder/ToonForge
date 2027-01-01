@@ -17,6 +17,7 @@ export const siteConfigSaveSchema = z.strictObject({
   notifyEmail: z.string().trim().max(255).default(""),
   mediaRetentionEnabled: z.boolean().default(true),
   mediaRetentionDays: z.number().int().min(1).max(365).default(7),
+  desktopDownloadUrl: z.string().trim().max(1024).refine(value => !value || /^(?:https?:\/\/|\/)[^\s]+$/.test(value), "客户端下载地址须为有效 URL 或站内路径").default(""),
 });
 
 export type StoredSiteConfig = {
@@ -33,10 +34,11 @@ export type StoredSiteConfig = {
   notifyEmail: string;
   mediaRetentionEnabled: boolean;
   mediaRetentionDays: number;
+  desktopDownloadUrl: string;
 };
 
 export type AdminSiteConfig = Omit<StoredSiteConfig, "smtpPass"> & { hasSmtpPass: boolean };
-export type PublicSiteConfig = Pick<StoredSiteConfig, "githubUrl" | "qqContact" | "qqLabel" | "qqNotice" | "mediaRetentionEnabled" | "mediaRetentionDays">;
+export type PublicSiteConfig = Pick<StoredSiteConfig, "githubUrl" | "qqContact" | "qqLabel" | "qqNotice" | "mediaRetentionEnabled" | "mediaRetentionDays" | "desktopDownloadUrl">;
 
 const defaultSiteConfig: StoredSiteConfig = {
   githubUrl: "",
@@ -52,6 +54,7 @@ const defaultSiteConfig: StoredSiteConfig = {
   notifyEmail: "",
   mediaRetentionEnabled: true,
   mediaRetentionDays: 7,
+  desktopDownloadUrl: "",
 };
 
 function dataDirectory() {
@@ -81,6 +84,7 @@ export function getStoredSiteConfig(): StoredSiteConfig {
       notifyEmail: typeof raw.notifyEmail === "string" ? raw.notifyEmail.trim() : "",
       mediaRetentionEnabled: raw.mediaRetentionEnabled !== undefined ? raw.mediaRetentionEnabled === true : true,
       mediaRetentionDays: typeof raw.mediaRetentionDays === "number" && Number.isInteger(raw.mediaRetentionDays) && raw.mediaRetentionDays >= 1 && raw.mediaRetentionDays <= 365 ? raw.mediaRetentionDays : 7,
+      desktopDownloadUrl: typeof raw.desktopDownloadUrl === "string" ? raw.desktopDownloadUrl.trim() : "",
     };
   } catch {
     return { ...defaultSiteConfig };
@@ -93,8 +97,8 @@ export function getSiteConfig(): AdminSiteConfig {
 }
 
 export function getPublicSiteConfig(): PublicSiteConfig {
-  const { githubUrl, qqContact, qqLabel, qqNotice, mediaRetentionEnabled, mediaRetentionDays } = getStoredSiteConfig();
-  return { githubUrl, qqContact, qqLabel, qqNotice, mediaRetentionEnabled, mediaRetentionDays };
+  const { githubUrl, qqContact, qqLabel, qqNotice, mediaRetentionEnabled, mediaRetentionDays, desktopDownloadUrl } = getStoredSiteConfig();
+  return { githubUrl, qqContact, qqLabel, qqNotice, mediaRetentionEnabled, mediaRetentionDays, desktopDownloadUrl };
 }
 
 export function saveSiteConfig(input: z.infer<typeof siteConfigSaveSchema>): AdminSiteConfig {
@@ -114,6 +118,7 @@ export function saveSiteConfig(input: z.infer<typeof siteConfigSaveSchema>): Adm
     notifyEmail: parsed.notifyEmail,
     mediaRetentionEnabled: parsed.mediaRetentionEnabled,
     mediaRetentionDays: parsed.mediaRetentionDays,
+    desktopDownloadUrl: parsed.desktopDownloadUrl,
   };
   if (next.emailNotifyEnabled) {
     if (!next.smtpHost || !next.smtpUser || !next.smtpPass) {

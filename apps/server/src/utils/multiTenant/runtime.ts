@@ -175,5 +175,6 @@ export async function multiTenantAccess(req: Request, res: Response, next: NextF
     || req.method === "GET" && path === "/api/pluginserver/events";
   if (fileRoute || settingsRoute || pluginServiceRoute || req.method === "GET" && userReadRoutes.has(path)
     || req.method === "POST" && modelWriteRoutes.has(path) || communityReads.has(path) && ["GET", "POST"].includes(req.method)) return runWithIdentity(user, next);
+  console.warn(`[多租户权限拦截 403]: ${req.method} ${path} (role=${user.role})`);
   throw Object.assign(new Error("当前账号尚未开放此功能"), { status: 403 });
 }

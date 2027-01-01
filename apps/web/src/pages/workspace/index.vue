@@ -99,7 +99,7 @@
             </el-tooltip>
           </div>
         </el-card>
-        <el-tooltip v-if="!agentVisible" content="ToonForge Agent" placement="top" :showArrow="false" :hideAfter="0">
+        <el-tooltip v-if="!agentVisible && !isRestrictedWebUser" content="ToonForge Agent" placement="top" :showArrow="false" :hideAfter="0">
           <el-button
             class="agentButton"
             :class="{ standalone: activePanel !== 'canvas' }"
@@ -108,9 +108,12 @@
             aria-controls="agentPanel"
             @click="agentVisible = !agentVisible"></el-button>
         </el-tooltip>
+        <el-button v-else-if="isRestrictedWebUser && desktopDownloadUrl" tag="a" :href="desktopDownloadUrl" target="_blank" rel="noopener noreferrer" type="primary" plain size="small">
+          下载桌面版（含完整 Agent）
+        </el-button>
       </div>
     </div>
-    <floatingAgent v-model="agentVisible" :inert="workspaceStore.projectLoadingVisible" @resize="agentWidth = $event" />
+    <floatingAgent v-if="!isRestrictedWebUser" v-model="agentVisible" :inert="workspaceStore.projectLoadingVisible" @resize="agentWidth = $event" />
     <settings ref="settingsDialog" v-model="settingsVisible" />
     <el-dialog v-model="contactVisible" :title="contactInfo.title" width="min(360px, calc(100vw - 32px))" alignCenter appendToBody>
       <div class="contactContent">
@@ -140,7 +143,9 @@ import { QRCode } from "tdesign-vue-next";
 import settings from "@/components/settings/index.vue";
 import modelLoginGuide from "@/components/modelLoginGuide.vue";
 import { multiTenantEnabled, toonforgeAccountToken } from "@/stores/settings";
+import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { useWorkspaceStore } from "@/stores/workspace";
+import http from "@/lib/http";
 import { registerWorkspaceControl, waitForControlValue } from "@/lib/mcpControl";
 import anonymousData from "@/lib/anonymousData";
 import { useProviderBalances } from "@/lib/providerBilling";
@@ -171,7 +176,15 @@ const panelOptions = [
   { label: "画布", value: "canvas", icon: IconVector },
   { label: "文档", value: "document", icon: IconFileText },
 ];
-const agentVisible = ref(true);
+const isRestrictedWebUser = computed(() => publicWeb.value && currentUser.value?.role === "user");
+const desktopDownloadUrl = ref("");
+const agentVisible = ref(!isRestrictedWebUser.value);
+onMounted(() => {
+  if (!publicWeb.value) return;
+  void http<{ desktopDownloadUrl?: string }>({ method: "GET", url: "/api/multiTenant/user/siteConfig" })
+    .then(cfg => { desktopDownloadUrl.value = cfg?.desktopDownloadUrl?.trim() ?? ""; })
+    .catch(() => {});
+});
 const agentWidth = ref(0);
 const settingsVisible = ref(false);
 const settingsDialog = ref<InstanceType<typeof settings>>();
@@ -200,10 +213,18 @@ function showContact(type: "community" | "business") {
   contactVisible.value = true;
 }
 const canvasPanelRef = ref<InstanceType<typeof canvasPanel>>();
+let loadingFallbackTimer: ReturnType<typeof setTimeout> | undefined;
 watch(() => canvasPanelRef.value?.canvasListReady, ready => {
+  clearTimeout(loadingFallbackTimer);
   workspaceStore.projectLoading = !ready;
+  if (!ready) {
+    loadingFallbackTimer = setTimeout(() => { workspaceStore.projectLoading = false; }, 10000);
+  }
 }, { immediate: true });
-onScopeDispose(() => { workspaceStore.projectLoading = false; });
+onScopeDispose(() => {
+  clearTimeout(loadingFallbackTimer);
+  workspaceStore.projectLoading = false;
+});
 const documentPanelCache = shallowRef<{ directory: string; instance: InstanceType<typeof documentPanel> }>();
 const documentPanelRef = computed(() => documentPanelCache.value?.directory === workspaceStore.project?.directory ? documentPanelCache.value?.instance : undefined);
 watch(() => workspaceStore.project?.directory, () => {
@@ -227,7 +248,7 @@ onScopeDispose(() => {
   // 离开守卫已完成保存，先释放文档观察者，避免画布卸载被当成节点删除。
   documentPanelRef.value?.cancelSave();
 });
-registerWorkspaceControl({
+if (!isRestrictedWebUser.value) registerWorkspaceControl({
   getState: () => ({
     directory: workspaceStore.project?.directory ?? null,
     canvasId: canvasPanelRef.value?.canvasId || null,

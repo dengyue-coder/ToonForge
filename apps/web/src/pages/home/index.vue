@@ -276,7 +276,11 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
     if (empty) await useWorkspaceFiles(directory).writeJson("画布1.json", { toonforgeCanvas: true, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } }, true);
     await workspaceStore.openProject(directory);
     if (request && (request.prompt.trim() || request.attachments?.length)) {
-      workspaceStore.pendingAgentMessage = { ...request, directory: workspaceStore.project!.directory };
+      if (publicWeb.value && currentUser.value?.role === "user") {
+        ElMessage.info("已进入云端画布！网页版可使用文本/图片/视频/音频节点创作；如需完整 AI Agent 自动创作，请下载桌面客户端。");
+      } else {
+        workspaceStore.pendingAgentMessage = { ...request, directory: workspaceStore.project!.directory };
+      }
     }
     await enterWorkspace();
   } catch (err) {

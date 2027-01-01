@@ -77,6 +77,10 @@
           </el-form-item>
         </div>
 
+        <el-form-item label="桌面客户端下载地址（填写后网页版自动显示「下载客户端」按钮）" for="siteDesktopDownloadUrl">
+          <el-input id="siteDesktopDownloadUrl" v-model="siteForm.desktopDownloadUrl" dir="ltr" placeholder="例如 GitHub Releases 的 .exe 链接或 /downloads/ToonForge-Setup.exe" :maxlength="1024" />
+        </el-form-item>
+
         <div class="notifyDivider">
           <div class="notifyHeader">
             <div>
@@ -147,6 +151,7 @@ type AdminSiteConfig = {
   hasSmtpPass: boolean;
   mediaRetentionEnabled: boolean;
   mediaRetentionDays: number;
+  desktopDownloadUrl: string;
 };
 const props = defineProps<{ enabled: boolean; saving: boolean; registrationEnabled: boolean; registrationSaving: boolean; creationUrl: string; request?: AdminRequest; onSessionExpired?: () => void }>();
 const emit = defineEmits<{ changeEnabled: [enabled: boolean]; changeRegistration: [enabled: boolean]; openCreation: [] }>();
@@ -164,6 +169,7 @@ const siteForm = ref({
   notifyEmail: "",
   mediaRetentionEnabled: true,
   mediaRetentionDays: 7,
+  desktopDownloadUrl: "",
 });
 const hasSmtpPass = ref(false);
 const siteLoading = ref(false);
@@ -199,6 +205,7 @@ function applyAdminSiteConfig(result: AdminSiteConfig) {
   siteForm.value.notifyEmail = result.notifyEmail;
   siteForm.value.mediaRetentionEnabled = result.mediaRetentionEnabled ?? true;
   siteForm.value.mediaRetentionDays = result.mediaRetentionDays ?? 7;
+  siteForm.value.desktopDownloadUrl = result.desktopDownloadUrl ?? "";
   hasSmtpPass.value = result.hasSmtpPass;
 }
 
@@ -238,6 +245,7 @@ async function saveSite() {
         notifyEmail: siteForm.value.notifyEmail.trim(),
         mediaRetentionEnabled: siteForm.value.mediaRetentionEnabled,
         mediaRetentionDays: Math.min(365, Math.max(1, Math.round(Number(siteForm.value.mediaRetentionDays) || 7))),
+        desktopDownloadUrl: siteForm.value.desktopDownloadUrl.trim(),
       },
       signal: controller.signal,
     });

@@ -17,6 +17,7 @@
             <span>{{ mobileConnectionLabel }}</span>
           </el-dropdown-item>
           <el-dropdown-item v-if="!publicWeb || siteGithubUrl" class="accountMenuItem" :icon="IconBrandGithub" command="github">Github</el-dropdown-item>
+          <el-dropdown-item v-if="publicWeb && siteDesktopDownloadUrl" class="accountMenuItem" :icon="IconDownload" command="downloadDesktop">下载桌面版</el-dropdown-item>
           <el-dropdown-item v-if="loggedIn" class="accountMenuItem" :icon="IconLogout" command="logout" :disabled="loggingOut">退出登录</el-dropdown-item>
           <el-dropdown-item v-else class="accountMenuItem" :icon="IconLogin" command="account">登录</el-dropdown-item>
         </el-dropdown-menu>
@@ -50,14 +51,16 @@ const balanceText = ref("");
 const balanceError = ref("");
 const loggingOut = ref(false);
 const siteGithubUrl = ref("");
+const siteDesktopDownloadUrl = ref("");
 const moneyFormat = computed(() => new Intl.NumberFormat(locale.value, { style: "currency", currency: "CNY", minimumFractionDigits: 0, maximumFractionDigits: 2 }));
 let controller: AbortController | undefined;
 
 async function loadSiteGithub() {
   if (!publicWeb.value) return;
   try {
-    const result = await http<{ githubUrl: string }>({ method: "GET", url: "/api/multiTenant/user/siteConfig" });
+    const result = await http<{ githubUrl: string; desktopDownloadUrl?: string }>({ method: "GET", url: "/api/multiTenant/user/siteConfig" });
     siteGithubUrl.value = result?.githubUrl?.trim() ?? "";
+    siteDesktopDownloadUrl.value = result?.desktopDownloadUrl?.trim() ?? "";
   } catch { /* 忽略加载失败。 */ }
 }
 
@@ -88,6 +91,9 @@ async function handleCommand(command: string) {
   if (command === "github") {
     const targetUrl = publicWeb.value ? siteGithubUrl.value : "https://github.com/HBAI-Ltd/Toonflow-app";
     if (targetUrl) window.open(targetUrl, "_blank", "noopener,noreferrer");
+  }
+  if (command === "downloadDesktop" && siteDesktopDownloadUrl.value) {
+    window.open(siteDesktopDownloadUrl.value, "_blank", "noopener,noreferrer");
   }
   if (command !== "logout" || loggingOut.value) return;
   loggingOut.value = true;
