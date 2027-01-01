@@ -5,6 +5,7 @@ import { authorize } from "./index";
 import { requestIdentity } from "./runtime";
 import { modelGateway } from "./gateway";
 import { assertAppRequest } from "@/utils/mcp/control";
+import { sendRechargeNotifications } from "@/utils/siteConfig";
 
 export async function getModelRouting(req: Request) {
   await authorize(req);
@@ -125,9 +126,14 @@ export async function settleAlipayAutoOrder(input: { orderCode: string; tradeNo:
   }
   if (order.status === "approved") return order;
   const note = input.tradeNo ? `支付宝自动核验到账（交易号 ${input.tradeNo}）` : "支付宝自动核验到账";
-  return modelGateway.approveRechargeOrder(order.orderId, "alipayAuto", {
+  const settled = await modelGateway.approveRechargeOrder(order.orderId, "alipayAuto", {
     actualAmount: input.paidAmount,
     allowMismatch: false,
     adminNote: note,
   });
+  void sendRechargeNotifications(
+    `ToonForge 支付宝自动到账成功：¥${settled.actualAmount || settled.amount}`,
+    `用户：${settled.userName}\n订单码：${settled.orderCode}\n实收金额：¥${settled.actualAmount || settled.amount} ${settled.currency}${input.tradeNo ? `\n支付宝交易号：${input.tradeNo}` : ""}\n系统已完成 RSA2 验签并自动入账，无需人工处理。`,
+  );
+  return settled;
 }

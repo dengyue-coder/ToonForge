@@ -43,12 +43,47 @@
         <el-form-item label="联系提示说明" for="siteQqNotice">
           <el-input id="siteQqNotice" v-model="siteForm.qqNotice" placeholder="充值咨询、问题反馈或合作交流，请添加 QQ 联系管理员。" :maxlength="512" />
         </el-form-item>
+
+        <div class="notifyDivider">
+          <div class="notifyHeader">
+            <div>
+              <h3>邮箱充值提醒（SMTP）</h3>
+              <p class="subHint">当有用户创建充值订单、提交付款凭证或支付宝自动到账时，自动发邮件提醒你（QQ 邮箱绑定微信可直接在微信收到提醒）。</p>
+            </div>
+            <el-switch v-model="siteForm.emailNotifyEnabled" activeText="开启邮箱提醒" />
+          </div>
+          <div class="presetButtons">
+            <el-button size="small" plain @click="applySmtpPreset('qq')">一键填 QQ 邮箱</el-button>
+            <el-button size="small" plain @click="applySmtpPreset('163')">一键填 163 邮箱</el-button>
+          </div>
+          <div class="siteGrid">
+            <el-form-item label="SMTP 服务器" for="siteSmtpHost">
+              <el-input id="siteSmtpHost" v-model="siteForm.smtpHost" dir="ltr" placeholder="例如 smtp.qq.com" :maxlength="255" />
+            </el-form-item>
+            <el-form-item label="SMTP 端口（SSL 常用 465）" for="siteSmtpPort">
+              <el-input id="siteSmtpPort" v-model.number="siteForm.smtpPort" type="number" dir="ltr" placeholder="465" />
+            </el-form-item>
+          </div>
+          <div class="siteGrid">
+            <el-form-item label="发件邮箱账号" for="siteSmtpUser">
+              <el-input id="siteSmtpUser" v-model="siteForm.smtpUser" dir="ltr" placeholder="例如 123456789@qq.com" :maxlength="255" />
+            </el-form-item>
+            <el-form-item :label="hasSmtpPass ? '邮箱 SMTP 授权码（已保存，留空表示不修改）' : '邮箱 SMTP 授权码'" for="siteSmtpPass">
+              <el-input id="siteSmtpPass" v-model="siteForm.smtpPass" type="password" showPassword dir="ltr" placeholder="QQ邮箱请在网页版 设置->账号->开启POP3/SMTP 获取16位授权码" :maxlength="512" />
+            </el-form-item>
+          </div>
+          <el-form-item label="接收提醒的邮箱（留空则默认发给上面的发件邮箱）" for="siteNotifyEmail">
+            <el-input id="siteNotifyEmail" v-model="siteForm.notifyEmail" dir="ltr" placeholder="例如 123456789@qq.com" :maxlength="255" />
+          </el-form-item>
+        </div>
+
         <el-form-item label="收款提醒 Webhook（可选：飞书 / 钉钉 / 企业微信 / Bark）" for="siteWebhookUrl">
-          <el-input id="siteWebhookUrl" v-model="siteForm.notifyWebhookUrl" dir="ltr" placeholder="用户点击「我已付款」后立即推送到你的手机" :maxlength="1024" />
+          <el-input id="siteWebhookUrl" v-model="siteForm.notifyWebhookUrl" dir="ltr" placeholder="可选，与邮箱提醒同时生效" :maxlength="1024" />
         </el-form-item>
         <div class="siteActions">
           <el-button type="primary" nativeType="submit" :loading="siteSaving" :disabled="siteLoading || siteSaving">保存站点设置</el-button>
-          <el-button v-if="siteForm.notifyWebhookUrl.trim()" :loading="testingNotify" :disabled="siteSaving || testingNotify" @click="testWebhook">发送测试通知</el-button>
+          <el-button v-if="siteForm.emailNotifyEnabled" :loading="testingEmail" :disabled="siteSaving || testingEmail" @click="testEmail">发送测试邮件</el-button>
+          <el-button v-if="siteForm.notifyWebhookUrl.trim()" :loading="testingNotify" :disabled="siteSaving || testingNotify" @click="testWebhook">测试 Webhook</el-button>
         </div>
       </el-form>
     </section>
@@ -82,12 +117,38 @@ import "element-plus/es/components/input/style/css";
 import "element-plus/es/components/message/style/css";
 import "element-plus/es/components/switch/style/css";
 
-type SiteConfig = { githubUrl: string; qqContact: string; qqLabel: string; qqNotice: string; notifyWebhookUrl: string };
+type AdminSiteConfig = {
+  githubUrl: string;
+  qqContact: string;
+  qqLabel: string;
+  qqNotice: string;
+  notifyWebhookUrl: string;
+  emailNotifyEnabled: boolean;
+  smtpHost: string;
+  smtpPort: number;
+  smtpUser: string;
+  notifyEmail: string;
+  hasSmtpPass: boolean;
+};
 const props = defineProps<{ enabled: boolean; saving: boolean; registrationEnabled: boolean; registrationSaving: boolean; creationUrl: string; request?: AdminRequest; onSessionExpired?: () => void }>();
 const emit = defineEmits<{ changeEnabled: [enabled: boolean]; changeRegistration: [enabled: boolean]; openCreation: [] }>();
-const siteForm = ref<SiteConfig>({ githubUrl: "", qqContact: "", qqLabel: "QQ 联系方式", qqNotice: "", notifyWebhookUrl: "" });
+const siteForm = ref({
+  githubUrl: "",
+  qqContact: "",
+  qqLabel: "QQ 联系方式",
+  qqNotice: "",
+  notifyWebhookUrl: "",
+  emailNotifyEnabled: false,
+  smtpHost: "smtp.qq.com",
+  smtpPort: 465,
+  smtpUser: "",
+  smtpPass: "",
+  notifyEmail: "",
+});
+const hasSmtpPass = ref(false);
 const siteLoading = ref(false);
 const siteSaving = ref(false);
+const testingEmail = ref(false);
 const testingNotify = ref(false);
 const siteError = ref("");
 const controller = new AbortController();
@@ -98,12 +159,32 @@ const accessPort = computed(() => {
   } catch { return "10888"; }
 });
 
+function applySmtpPreset(kind: "qq" | "163") {
+  siteForm.value.smtpHost = kind === "qq" ? "smtp.qq.com" : "smtp.163.com";
+  siteForm.value.smtpPort = 465;
+}
+
+function applyAdminSiteConfig(result: AdminSiteConfig) {
+  siteForm.value.githubUrl = result.githubUrl;
+  siteForm.value.qqContact = result.qqContact;
+  siteForm.value.qqLabel = result.qqLabel;
+  siteForm.value.qqNotice = result.qqNotice;
+  siteForm.value.notifyWebhookUrl = result.notifyWebhookUrl;
+  siteForm.value.emailNotifyEnabled = result.emailNotifyEnabled;
+  siteForm.value.smtpHost = result.smtpHost || "smtp.qq.com";
+  siteForm.value.smtpPort = result.smtpPort || 465;
+  siteForm.value.smtpUser = result.smtpUser;
+  siteForm.value.smtpPass = "";
+  siteForm.value.notifyEmail = result.notifyEmail;
+  hasSmtpPass.value = result.hasSmtpPass;
+}
+
 async function loadSiteConfig() {
   if (!props.request) return;
   siteLoading.value = true;
   siteError.value = "";
   try {
-    siteForm.value = await props.request<SiteConfig>({ method: "GET", url: "/api/multiTenant/siteConfig/get", signal: controller.signal });
+    applyAdminSiteConfig(await props.request<AdminSiteConfig>({ method: "GET", url: "/api/multiTenant/siteConfig/get", signal: controller.signal }));
   } catch (cause) {
     if ((cause as { status?: number })?.status === 401) props.onSessionExpired?.();
     else if (!controller.signal.aborted) siteError.value = cause instanceof Error ? cause.message : "读取站点设置失败";
@@ -117,7 +198,8 @@ async function saveSite() {
   siteSaving.value = true;
   siteError.value = "";
   try {
-    siteForm.value = await props.request<SiteConfig>({
+    const port = Number(siteForm.value.smtpPort);
+    const saved = await props.request<AdminSiteConfig>({
       method: "PUT", url: "/api/multiTenant/siteConfig/save",
       data: {
         githubUrl: siteForm.value.githubUrl.trim(),
@@ -125,15 +207,42 @@ async function saveSite() {
         qqLabel: siteForm.value.qqLabel.trim() || "QQ 联系方式",
         qqNotice: siteForm.value.qqNotice.trim(),
         notifyWebhookUrl: siteForm.value.notifyWebhookUrl.trim(),
+        emailNotifyEnabled: siteForm.value.emailNotifyEnabled,
+        smtpHost: siteForm.value.smtpHost.trim(),
+        smtpPort: Number.isInteger(port) && port >= 1 && port <= 65535 ? port : 465,
+        smtpUser: siteForm.value.smtpUser.trim(),
+        ...(siteForm.value.smtpPass.trim() ? { smtpPass: siteForm.value.smtpPass.trim() } : {}),
+        notifyEmail: siteForm.value.notifyEmail.trim(),
       },
       signal: controller.signal,
     });
+    applyAdminSiteConfig(saved);
     ElMessage.success("站点设置已保存");
   } catch (cause) {
     if ((cause as { status?: number })?.status === 401) props.onSessionExpired?.();
     else if (!controller.signal.aborted) siteError.value = cause instanceof Error ? cause.message : "保存站点设置失败";
   } finally {
     siteSaving.value = false;
+  }
+}
+
+async function testEmail() {
+  if (!props.request || testingEmail.value) return;
+  testingEmail.value = true;
+  siteError.value = "";
+  try {
+    await saveSite();
+    if (siteError.value) return;
+    const result = await props.request<{ sent: boolean; to?: string; reason?: string }>({
+      method: "POST", url: "/api/multiTenant/siteConfig/testNotify", data: { channel: "email" }, signal: controller.signal,
+    });
+    if (result.sent) ElMessage.success(`测试邮件已发送到 ${result.to || "你的邮箱"}，请查收`);
+    else siteError.value = `测试邮件发送失败：${result.reason || "请检查 SMTP 服务器、账号与授权码"}`;
+  } catch (cause) {
+    if ((cause as { status?: number })?.status === 401) props.onSessionExpired?.();
+    else if (!controller.signal.aborted) siteError.value = cause instanceof Error ? cause.message : "发送测试邮件失败";
+  } finally {
+    testingEmail.value = false;
   }
 }
 
@@ -145,7 +254,7 @@ async function testWebhook() {
     await saveSite();
     if (siteError.value) return;
     const result = await props.request<{ sent: boolean; status?: number; reason?: string }>({
-      method: "POST", url: "/api/multiTenant/siteConfig/testNotify", signal: controller.signal,
+      method: "POST", url: "/api/multiTenant/siteConfig/testNotify", data: { channel: "webhook" }, signal: controller.signal,
     });
     if (result.sent) ElMessage.success("测试通知发送成功，请查看手机消息");
     else siteError.value = `测试通知失败：${result.reason || `HTTP ${result.status ?? "未知错误"}`}`;
@@ -198,6 +307,15 @@ function changeRegistration(value: boolean | string | number) {
     .siteAlert { margin-top: 14px; }
     .siteForm { margin-top: 18px; max-width: 680px; }
     .siteGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+    .notifyDivider {
+      margin: 18px 0;
+      padding: 16px;
+      border: 1px solid var(--el-border-color-lighter);
+      border-radius: var(--el-border-radius-base);
+      background: var(--el-fill-color-lighter);
+      .notifyHeader { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; h3 { margin: 0; font-size: 14px; font-weight: 600; } .subHint { margin: 4px 0 0; color: var(--el-text-color-regular); font-size: 12px; line-height: 1.6; } }
+      .presetButtons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    }
     .siteActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
   }
 

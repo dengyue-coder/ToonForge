@@ -5,6 +5,7 @@ import { validateFields } from "@/lib/middleware";
 import { success } from "@/lib/responseFormat";
 import { getPaymentReceiver } from "@/utils/paymentReceiver";
 import { isAlipayAutoEnabled, precreateAlipayOrder } from "@/utils/alipay";
+import { sendRechargeNotifications } from "@/utils/siteConfig";
 
 export default Router().post("/", validateFields(rechargeCreateSchema.shape), async (req, res) => {
   const input = rechargeCreateSchema.parse(req.body);
@@ -20,6 +21,10 @@ export default Router().post("/", validateFields(rechargeCreateSchema.shape), as
         totalAmount: order.amount,
         subject: `ToonForge 余额充值 ¥${order.amount}`,
       });
+      void sendRechargeNotifications(
+        `ToonForge 新充值订单：¥${order.amount}（支付宝自动）`,
+        `用户：${order.userName}\n订单码：${order.orderCode}\n金额：¥${order.amount} ${order.currency}\n方式：支付宝官方当面付（支付完成后将自动到账）`,
+      );
       res.set("Cache-Control", "no-store").json(success({ order, payUrl: qrCode, mode: "alipayAuto" }));
       return;
     } catch (cause) {
@@ -33,5 +38,10 @@ export default Router().post("/", validateFields(rechargeCreateSchema.shape), as
     return;
   }
   const order = await u.multiTenant.createOwnRechargeOrder(req, input);
+  const payLabel = order.payType === "wechat" ? "微信" : "支付宝";
+  void sendRechargeNotifications(
+    `ToonForge 新充值订单：¥${order.amount}（${payLabel}）`,
+    `用户：${order.userName}\n订单码：${order.orderCode}\n金额：¥${order.amount} ${order.currency}\n方式：${payLabel}收款码${order.userNote ? `\n用户备注：${order.userNote}` : ""}\n请留意手机收款到账，收到款后前往后台「充值订单」核验入账。`,
+  );
   res.set("Cache-Control", "no-store").json(success({ order, payUrl: receiver.payUrl, mode: "manualQr" }));
 });
